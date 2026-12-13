@@ -153,3 +153,53 @@ cross-border/privacy risk.
 
 **Trade-off:** Some questions that need personal context must be answered by a
 human or by a later, separately governed prompt path.
+
+## ADR-016: SubmissionService owns policy inputs
+
+**Decision:** `SubmissionService` loads application, job, candidate, score,
+documents, required answers, duplicate state and counters from SQLite and the
+knowledge base. Callers pass only an application ID.
+
+**Why:** The policy engine must not trust caller-supplied verification,
+duplicate or limit booleans. This closes the P0 bypass.
+
+**Trade-off:** The service is a new integration point and must keep its
+queries aligned with the repository schema.
+
+## ADR-017: Human authorization is fingerprinted and persisted
+
+**Decision:** Human approval is stored in `submission_permissions` with an
+application version, document-version snapshot, policy version and SHA-256
+fingerprint. Any material change invalidates it. AI/system sources are
+rejected.
+
+**Why:** Approval must bind to the exact application materials a human saw and
+must be auditable.
+
+**Trade-off:** Every material edit requires a new human approval. A human-facing
+UI/CLI approval boundary is still pending.
+
+## ADR-018: Document claims require verified evidence
+
+**Decision:** Generated documents emit structured claims with evidence IDs.
+`documents/validation.py` validates them against verified candidate records.
+`DocumentRepository` refuses `PASSED` without a validated report.
+
+**Why:** The policy must not trust a bare validation status set by an
+unverified generator.
+
+**Trade-off:** The production document generator must emit claims; it is not yet
+implemented. The test-only generator now exercises the validator.
+
+## ADR-019: SUBMITTED is a protected state
+
+**Decision:** Applications cannot be created or transitioned directly into
+`SUBMITTED`. Only `SubmissionService.record_submission_outcome` with a verified
+`SubmissionOutcome.SUBMITTED`, valid human authorization and confirmation
+evidence can confirm a submission.
+
+**Why:** Failed browser interactions and retries must never create false
+success records.
+
+**Trade-off:** Test fixtures that model historical submissions use an explicit
+test-only SQL seed helper; production paths cannot bypass the guard.

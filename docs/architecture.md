@@ -179,12 +179,37 @@ not change; only configuration does.
 
 The AI model never approves its own submission.
 
+### SubmissionService and human authorization
+
+`applications/submission_service.py` is the authoritative submission path.
+Callers pass only an application ID. The service loads the application, job,
+candidate, latest score, documents, required answers, duplicate state and
+submission counters from SQLite, computes Stage A eligibility and candidate
+completeness, and evaluates policy.
+
+Human approval is persisted in `submission_permissions` with an application
+version, document-version snapshot, policy version and SHA-256 authorization
+fingerprint. The fingerprint includes candidate version, document IDs/versions/
+hashes/validation reports and answer content. Any material change invalidates
+the approval. Only allowlisted human sources can authorize; AI/system labels
+are rejected. Each approval appends an audit record.
+
+`documents/validation.py` requires structured claims with evidence IDs. Claims
+are checked against verified candidate evidence and unsupported numbers or
+evidence IDs fail validation. `DocumentRepository` rejects `PASSED` without a
+validated report.
+
+`SUBMITTED` is protected: repository creation/transition guards reject direct
+submission, and only a verified `SubmissionOutcome.SUBMITTED` with confirmation
+evidence can confirm it through `SubmissionService`.
+
 ## 10. Audit
 
 `audit_logs` is append-only. Triggers reject `UPDATE` and `DELETE`. Each record
 contains a hash chain, application/job IDs, candidate-profile version,
 document versions, answers, policy decision, timestamp, and confirmation
-evidence.
+evidence. `AuditRepository.verify_chain` recomputes the chain and detects
+tampering if a trigger is disabled out of band.
 
 ## 11. Database conventions
 

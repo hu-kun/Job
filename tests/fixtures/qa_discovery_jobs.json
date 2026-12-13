@@ -1,0 +1,368 @@
+{
+  "fixture": "qa-synthetic",
+  "note": "Synthetic QA discovery fixture. All employers, URLs, jobs, and salaries are fabricated.",
+  "jobs": [
+    {
+      "id": "qa_cn_data",
+      "source_job_id": "cn-data-1",
+      "company": "Panda Synthetic Data",
+      "title": "Data Engineer",
+      "description": "Synthetic China data role. Build batch pipelines with Python, SQL, Airflow, and dbt.",
+      "location": "Shanghai, China",
+      "apply_url": "https://greenhouse.example.test/panda/jobs/cn-data-1",
+      "ats_platform": "greenhouse",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "CNY 35,000 - 45,000 per month",
+      "required_qualifications": [
+        "Python",
+        "SQL",
+        "Airflow",
+        "dbt"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_cn_tpm",
+      "source_job_id": "cn-tpm-1",
+      "company": "Bamboo Synthetic Products",
+      "title": "Technical Product Manager",
+      "description": "Synthetic China product role. Own discovery, roadmap planning, and analytics requirements.",
+      "location": "Beijing, China",
+      "apply_url": "https://lever.example.test/bamboo/jobs/cn-tpm-1",
+      "ats_platform": "lever",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "CNY 45,000 per month",
+      "required_qualifications": [
+        "Product discovery",
+        "Roadmap planning",
+        "SQL"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_cn_tpgm",
+      "source_job_id": "cn-tpgm-1",
+      "company": "Great Wall Synthetic Systems",
+      "title": "Technical Program Manager",
+      "description": "Synthetic China program role. Coordinate platform delivery, stakeholders, and data programs.",
+      "location": "Shenzhen, China",
+      "apply_url": "https://workday.example.test/greatwall/jobs/cn-tpgm-1",
+      "ats_platform": "workday",
+      "employment_type": "full_time",
+      "work_arrangement": "onsite",
+      "seniority": "senior",
+      "salary_text": "CNY 40,000 - 50,000 per month",
+      "required_qualifications": [
+        "Program management",
+        "Stakeholder management",
+        "Data platforms"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_sg_data",
+      "source_job_id": "sg-data-1",
+      "company": "Merlion Synthetic Data",
+      "title": "Data Engineer",
+      "description": "Synthetic Singapore data role. Build streaming and batch pipelines with Python and Airflow.",
+      "location": "Singapore",
+      "apply_url": "https://greenhouse.example.test/merlion/jobs/sg-data-1",
+      "ats_platform": "greenhouse",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "S$9,000 - S$11,000 per month",
+      "required_qualifications": [
+        "Python",
+        "SQL",
+        "Airflow",
+        "dbt"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_sg_data_dup",
+      "source_job_id": "oa-sg-data-1",
+      "company": "Merlion Synthetic Data",
+      "title": "Data Engineer",
+      "description": "Synthetic duplicate of the Singapore data role discovered through OpenApply.",
+      "location": "Singapore",
+      "apply_url": "https://openapply.example.test/jobs/oa-sg-data-1",
+      "ats_platform": "greenhouse",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "S$9,000 - S$11,000 per month",
+      "required_qualifications": [
+        "Python",
+        "SQL",
+        "Airflow",
+        "dbt"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_sg_tpm",
+      "source_job_id": "sg-tpm-1",
+      "company": "Orchid Synthetic Product",
+      "title": "Technical Product Manager",
+      "description": "Synthetic Singapore product role. Own discovery, roadmap, and analytics product requirements.",
+      "location": "Singapore",
+      "apply_url": "https://lever.example.test/orchid/jobs/sg-tpm-1",
+      "ats_platform": "lever",
+      "employment_type": "full_time",
+      "work_arrangement": "remote",
+      "seniority": "senior",
+      "salary_text": "S$9,500 per month",
+      "required_qualifications": [
+        "Product discovery",
+        "Roadmap planning",
+        "SQL"
+      ],
+      "employer_sponsors_visa": null,
+      "is_open": true
+    },
+    {
+      "id": "qa_sg_tpgm",
+      "source_job_id": "sg-tpgm-1",
+      "company": "Harbour Synthetic Programs",
+      "title": "Technical Program Manager",
+      "description": "Synthetic Singapore program role. Coordinate data platform delivery and stakeholders.",
+      "location": "Singapore",
+      "apply_url": "https://ashby.example.test/harbour/jobs/sg-tpgm-1",
+      "ats_platform": "ashby",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "S$10,000 per month",
+      "required_qualifications": [
+        "Program management",
+        "Stakeholder management",
+        "Data platforms",
+        "Kubernetes"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_us_data",
+      "source_job_id": "us-data-1",
+      "company": "Excluded Corp",
+      "title": "Data Engineer",
+      "description": "Synthetic US data role at an employer on the QA exclusion list.",
+      "location": "New York, NY, USA",
+      "apply_url": "https://greenhouse.example.test/excluded/jobs/us-data-1",
+      "ats_platform": "greenhouse",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "USD 9,000 - 11,000 per month",
+      "required_qualifications": [
+        "Python",
+        "SQL",
+        "Airflow"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_us_tpm",
+      "source_job_id": "us-tpm-1",
+      "company": "Liberty Synthetic Product",
+      "title": "Technical Product Manager",
+      "description": "Synthetic US product role. Own a data platform roadmap, discovery, and analytics requirements.",
+      "location": "San Francisco, CA, USA",
+      "apply_url": "https://lever.example.test/liberty/jobs/us-tpm-1",
+      "ats_platform": "lever",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "USD 10,000 - 12,000 per month",
+      "required_qualifications": [
+        "Product discovery",
+        "Roadmap planning",
+        "SQL"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_us_tpm_dup",
+      "source_job_id": "oa-us-tpm-1",
+      "company": "Liberty Synthetic Product",
+      "title": "Technical Product Manager",
+      "description": "Synthetic duplicate of the US product role discovered through OpenApply.",
+      "location": "San Francisco, CA, USA",
+      "apply_url": "https://openapply.example.test/jobs/oa-us-tpm-1",
+      "ats_platform": "lever",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "USD 10,000 - 12,000 per month",
+      "required_qualifications": [
+        "Product discovery",
+        "Roadmap planning",
+        "SQL"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_us_tpgm",
+      "source_job_id": "us-tpgm-1",
+      "company": "Stars Synthetic Programs",
+      "title": "Technical Program Manager",
+      "description": "Synthetic US program role on LinkedIn; not a fully supported application adapter.",
+      "location": "Seattle, WA, USA",
+      "apply_url": "https://linkedin.example.test/jobs/us-tpgm-1",
+      "ats_platform": "linkedin",
+      "employment_type": "full_time",
+      "work_arrangement": "remote",
+      "seniority": "senior",
+      "salary_text": "USD 10,500 per month",
+      "required_qualifications": [
+        "Program management",
+        "Stakeholder management",
+        "Data platforms"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_ca_data",
+      "source_job_id": "ca-data-1",
+      "company": "Maple Synthetic Data",
+      "title": "Data Engineer",
+      "description": "Synthetic Canada data role. Build analytics pipelines with Python, SQL, and dbt.",
+      "location": "Toronto, ON, Canada",
+      "apply_url": "https://greenhouse.example.test/maple/jobs/ca-data-1",
+      "ats_platform": "greenhouse",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "CAD 130,000 - 150,000 per year",
+      "required_qualifications": [
+        "Python",
+        "SQL",
+        "dbt"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_ca_tpm",
+      "source_job_id": "ca-tpm-1",
+      "company": "Aurora Synthetic Product",
+      "title": "Technical Product Manager",
+      "description": "Synthetic Canada product role. Own discovery, roadmap, and analytics requirements.",
+      "location": "Vancouver, BC, Canada",
+      "apply_url": "https://lever.example.test/aurora/jobs/ca-tpm-1",
+      "ats_platform": "lever",
+      "employment_type": "full_time",
+      "work_arrangement": "remote",
+      "seniority": "senior",
+      "salary_text": "CAD 140,000 per year",
+      "required_qualifications": [
+        "Product discovery",
+        "Roadmap planning",
+        "SQL"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_ca_tpgm",
+      "source_job_id": "ca-tpgm-1",
+      "company": "Northern Synthetic Programs",
+      "title": "Technical Program Manager",
+      "description": "Synthetic Canada program role that is no longer open.",
+      "location": "Montreal, QC, Canada",
+      "apply_url": "https://ashby.example.test/northern/jobs/ca-tpgm-1",
+      "ats_platform": "ashby",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "CAD 135,000 per year",
+      "required_qualifications": [
+        "Program management",
+        "Stakeholder management",
+        "Data platforms"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": false
+    },
+    {
+      "id": "qa_nl_data",
+      "source_job_id": "nl-data-1",
+      "company": "Canal Synthetic Data",
+      "title": "Data Engineer",
+      "description": "Synthetic Netherlands data role. Build pipelines with Python, SQL, dbt, and Airflow.",
+      "location": "Amsterdam, Netherlands",
+      "apply_url": "https://greenhouse.example.test/canal/jobs/nl-data-1",
+      "ats_platform": "greenhouse",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "EUR 85,000 - 95,000 per year",
+      "required_qualifications": [
+        "Python",
+        "SQL",
+        "dbt",
+        "Airflow"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_nl_tpm",
+      "source_job_id": "nl-tpm-1",
+      "company": "Tulip Synthetic Product",
+      "title": "Technical Product Manager",
+      "description": "Synthetic Netherlands product role with a salary below the QA target.",
+      "location": "Amsterdam, Netherlands",
+      "apply_url": "https://lever.example.test/tulip/jobs/nl-tpm-1",
+      "ats_platform": "lever",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "EUR 65,000 per year",
+      "required_qualifications": [
+        "Product discovery",
+        "Roadmap planning",
+        "SQL"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    },
+    {
+      "id": "qa_nl_tpgm",
+      "source_job_id": "nl-tpgm-1",
+      "company": "Delta Synthetic Programs",
+      "title": "Technical Program Manager",
+      "description": "Synthetic Netherlands program role. Coordinate data platform delivery and stakeholders.",
+      "location": "Rotterdam, Netherlands",
+      "apply_url": "https://ashby.example.test/delta/jobs/nl-tpgm-1",
+      "ats_platform": "ashby",
+      "employment_type": "full_time",
+      "work_arrangement": "hybrid",
+      "seniority": "senior",
+      "salary_text": "EUR 90,000 per year",
+      "required_qualifications": [
+        "Program management",
+        "Stakeholder management",
+        "Data platforms"
+      ],
+      "employer_sponsors_visa": true,
+      "is_open": true
+    }
+  ]
+}

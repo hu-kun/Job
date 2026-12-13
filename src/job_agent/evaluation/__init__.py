@@ -1,5 +1,6 @@
-"""AI job evaluation, deterministic scoring, and persistence."""
+"""AI job evaluation, deterministic scoring, ranking, and persistence."""
 
+from .ranking import rank_scores
 from .scoring import (
     JOB_FIT_PROMPT_VERSION,
     SCORE_KEYS,
@@ -27,6 +28,7 @@ __all__ = [
     "parse_job_fit",
     "parse_job_fit_response",
     "weighted_score",
+    "rank_scores",
     "EvaluationOutcome",
     "JobEvaluationService",
 ]

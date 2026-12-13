@@ -70,3 +70,26 @@ review before production use.
 - DeepSeek cannot call tools, browsers, email, or submission APIs.
 - Unit tests use an injected fake transport and make no network requests.
 - The real API is not called in the Milestone 2 test suite.
+
+## P0 submission and document controls (2026-12-13)
+
+- `SubmissionService` derives all policy-critical inputs from SQLite and the
+  candidate knowledge base; callers supply only an application ID.
+- Human authorization is persisted with application/document/policy versions
+  and a SHA-256 fingerprint. Material changes invalidate approval.
+- AI/system approval sources are rejected; only allowlisted human sources can
+  authorize.
+- `DocumentValidationService` requires structured claims tied to verified
+  evidence. `DocumentRepository` rejects `PASSED` without a validated report.
+- `SUBMITTED` cannot be created or transitioned directly. Confirmation requires
+  `SubmissionOutcome.SUBMITTED`, human authorization and confirmation evidence.
+- Failed, CAPTCHA, login, OTP and verification outcomes map to
+  `FAILED`/`REVIEW_REQUIRED`, never `SUBMITTED`.
+- `AuditRepository.verify_chain` detects audit hash-chain tampering if the
+  append-only trigger is disabled out of band.
+- Auto-submit remains disabled and the monthly maximum remains 300.
+
+Remaining security boundaries: human approval source is a caller-supplied
+allowlisted string, not an authenticated UI/CLI identity; authorization and
+submission audit writes are not yet in one transaction; no production browser,
+OpenApply, Gmail, employer-account or document-generator implementation yet.

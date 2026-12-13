@@ -1,0 +1,267 @@
+"""Production document-claim validation contract.
+
+A generated document must emit structured claims with evidence IDs. Each claim
+is checked against the candidate's verified evidence. Documents are not marked
+PASSED unless this validator ran and every claim passed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import re
+from typing import Any
+
+from ..models import CandidateProfile, VerificationStatus
+
+
+VALIDATOR_VERSION = "document-claim-v1"
+_SUPPORTED_TYPES = {
+    "employer",
+    "title",
+    "date_range",
+    "achievement",
+    "skill",
+    "education",
+    "research",
+}
+
+
+class DocumentValidationError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class DocumentClaim:
+    claim_id: str
+    claim_type: str
+    text: str
+    evidence_id: str
+
+
+@dataclass(frozen=True)
+class ClaimFinding:
+    claim_id: str
+    claim_type: str
+    passed: bool
+    reason: str
+
+
+@dataclass(frozen=True)
+class DocumentValidationReport:
+    passed: bool
+    claims_checked: int
+    evidence_ids: tuple[str, ...]
+    findings: tuple[ClaimFinding, ...] = ()
+    validator_version: str = VALIDATOR_VERSION
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "validated": True,
+            "passed": self.passed,
+            "claims_checked": self.claims_checked,
+            "validator_version": self.validator_version,
+            "evidence_ids": list(self.evidence_ids),
+            "findings": [
+                {
+                    "claim_id": finding.claim_id,
+                    "claim_type": finding.claim_type,
+                    "passed": finding.passed,
+                    "reason": finding.reason,
+                }
+                for finding in self.findings
+            ],
+        }
+
+
+@dataclass(frozen=True)
+class _Evidence:
+    evidence_id: str
+    kind: str
+    text: str
+    fields: dict[str, str] = field(default_factory=dict)
+
+
+def _norm(value: str | None) -> str:
+    return " ".join((value or "").lower().split())
+
+
+def _tokens(value: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]+", value.lower())
+        if len(token) > 2
+    }
+
+
+def _numbers(value: str) -> set[str]:
+    return {
+        number.replace(",", "").rstrip(".")
+        for number in re.findall(r"\d[\d,]*(?:\.\d+)?", value)
+    }
+
+
+def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
+    bank: dict[str, _Evidence] = {}
+    for item in candidate.employment:
+        if item.verification_status is VerificationStatus.VERIFIED:
+            bank[item.id] = _Evidence(
+                evidence_id=item.id,
+                kind="employment",
+                text=" ".join(filter(None, [item.employer, item.title, item.start_date, item.end_date, item.summary])),
+                fields={
+                    "employer": item.employer,
+                    "title": item.title,
+                    "start": item.start_date,
+                    "end": item.end_date or "Present",
+                },
+            )
+    for item in candidate.achievements:
+        if item.verification_status is VerificationStatus.VERIFIED:
+            bank[item.id] = _Evidence(
+                evidence_id=item.id,
+                kind="achievement",
+                text=" ".join(filter(None, [item.title, item.description, item.metric_unit])),
+                fields={"description": item.description, "title": item.title},
+            )
+    for item in candidate.skills:
+        if item.verification_status is VerificationStatus.VERIFIED:
+            bank[item.id] = _Evidence(
+                evidence_id=item.id,
+                kind="skill",
+                text=item.name,
+                fields={"name": item.name},
+            )
+    for item in candidate.education:
+        if item.verification_status is VerificationStatus.VERIFIED:
+            bank[item.id] = _Evidence(
+                evidence_id=item.id,
+                kind="education",
+                text=" ".join(filter(None, [item.institution, item.degree, item.discipline])),
+                fields={
+                    "school": item.institution,
+                    "degree": item.degree,
+                    "discipline": item.discipline,
+                },
+            )
+    for item in candidate.research:
+        if item.verification_status is VerificationStatus.VERIFIED:
+            bank[item.id] = _Evidence(
+                evidence_id=item.id,
+                kind="research",
+                text=" ".join(filter(None, [item.institution, item.role, item.topic, item.description])),
+                fields={"institution": item.institution, "topic": item.topic},
+            )
+    return bank
+
+
+class DocumentValidationService:
+    """Stateless claim validator; persistence is done by DocumentRepository."""
+
+    def validate(
+        self,
+        document_text: str,
+        claims: list[DocumentClaim],
+        candidate: CandidateProfile,
+    ) -> DocumentValidationReport:
+        evidence = _evidence_bank(candidate)
+        findings: list[ClaimFinding] = []
+        evidence_ids: list[str] = []
+
+        if not claims:
+            findings.append(
+                ClaimFinding(
+                    claim_id="document",
+                    claim_type="document",
+                    passed=False,
+                    reason="No structured claims were supplied; document cannot be validated.",
+                )
+            )
+            return DocumentValidationReport(
+                passed=False,
+                claims_checked=0,
+                evidence_ids=(),
+                findings=tuple(findings),
+            )
+
+        document_norm = _norm(document_text)
+        for claim in claims:
+            evidence_ids.append(claim.evidence_id)
+            finding = self._validate_claim(claim, evidence, document_norm)
+            findings.append(finding)
+
+        return DocumentValidationReport(
+            passed=all(finding.passed for finding in findings),
+            claims_checked=len(claims),
+            evidence_ids=tuple(dict.fromkeys(evidence_ids)),
+            findings=tuple(findings),
+        )
+
+    def _validate_claim(
+        self,
+        claim: DocumentClaim,
+        evidence: dict[str, _Evidence],
+        document_norm: str,
+    ) -> ClaimFinding:
+        def result(passed: bool, reason: str) -> ClaimFinding:
+            return ClaimFinding(
+                claim_id=claim.claim_id,
+                claim_type=claim.claim_type,
+                passed=passed,
+                reason=reason,
+            )
+
+        if claim.claim_type not in _SUPPORTED_TYPES:
+            return result(False, f"Unsupported claim type: {claim.claim_type}")
+        if not claim.text.strip():
+            return result(False, "Claim text is empty.")
+        if not claim.evidence_id:
+            return result(False, "Claim has no evidence ID.")
+        item = evidence.get(claim.evidence_id)
+        if item is None:
+            return result(False, "Evidence ID does not map to a verified candidate record.")
+        claim_norm = _norm(claim.text)
+        if claim_norm not in document_norm:
+            return result(False, "Claim text does not appear in the document.")
+        missing_numbers = _numbers(claim.text) - _numbers(item.text)
+        if missing_numbers:
+            return result(
+                False,
+                "Claim contains numbers not present in verified evidence: "
+                + ", ".join(sorted(missing_numbers)),
+            )
+
+        fields = {key: _norm(value) for key, value in item.fields.items()}
+        if claim.claim_type == "employer":
+            if item.kind != "employment" or fields.get("employer") not in claim_norm:
+                return result(False, "Employer claim is not supported by the employment evidence.")
+        elif claim.claim_type == "title":
+            if item.kind != "employment" or fields.get("title") not in claim_norm:
+                return result(False, "Title claim is not supported by the employment evidence.")
+        elif claim.claim_type == "date_range":
+            if item.kind != "employment":
+                return result(False, "Date-range claim must cite an employment record.")
+            start = fields.get("start", "")
+            end = fields.get("end", "present")
+            if (start and start not in claim_norm) or (end and end not in claim_norm):
+                return result(False, "Date range does not match the employment evidence.")
+        elif claim.claim_type == "achievement":
+            if item.kind != "achievement":
+                return result(False, "Achievement claim must cite an achievement record.")
+            claim_tokens = _tokens(claim.text)
+            evidence_tokens = _tokens(item.text)
+            if claim_tokens and len(claim_tokens & evidence_tokens) / len(claim_tokens) < 0.6:
+                return result(False, "Achievement claim is not sufficiently supported by the evidence text.")
+        elif claim.claim_type == "skill":
+            if item.kind != "skill" or fields.get("name", "") not in claim_norm:
+                return result(False, "Skill claim does not match a verified skill.")
+        elif claim.claim_type == "education":
+            if item.kind != "education":
+                return result(False, "Education claim must cite an education record.")
+            if not any(value and value in claim_norm for value in fields.values()):
+                return result(False, "Education claim does not match the verified education record.")
+        elif claim.claim_type == "research":
+            if item.kind != "research":
+                return result(False, "Research claim must cite a research record.")
+            if not any(value and value in claim_norm for value in fields.values()):
+                return result(False, "Research claim does not match the verified research record.")
+        return result(True, "Claim is supported by verified evidence.")

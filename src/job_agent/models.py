@@ -505,6 +505,7 @@ class ApplicationAnswerRecord:
     verified: bool
     policy_category: AnswerCategory = AnswerCategory.OTHER
     review_required: bool = False
+    required: bool = True
     created_at: str = field(default_factory=utc_now)
     updated_at: str = field(default_factory=utc_now)
 
@@ -517,6 +518,7 @@ class ApplicationRecord:
     status: ApplicationStatus
     application_url: str
     ats_platform: str
+    version: int = 1
     resume_id: str | None = None
     submitted_at: str | None = None
     confirmation_reference: str | None = None
@@ -568,6 +570,14 @@ class SubmissionPermissionRecord:
     mode: SubmissionMode
     reasons: tuple[str, ...]
     conditions: dict[str, Any]
+    application_version: int = 1
+    document_versions: dict[str, Any] = field(default_factory=dict)
+    authorization_fingerprint: str = ""
+    human_approved: bool = False
+    approved_by: str | None = None
+    approval_source: str | None = None
+    approval_at: str | None = None
+    audit_ref: str | None = None
     decided_at: str = field(default_factory=utc_now)
     expires_at: str | None = None
 

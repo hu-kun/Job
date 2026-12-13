@@ -12,6 +12,11 @@ dependencies = [
   "PyYAML>=6.0",
 ]
 
+[project.optional-dependencies]
+dev = [
+  "coverage>=7.0",
+]
+
 [project.scripts]
 job-agent = "job_agent.main:main"
 

@@ -11,6 +11,8 @@ import json
 import sqlite3
 from typing import Any
 
+from ..applications.outcomes import SubmissionProtectionError
+from ..applications.state_machine import require_transition
 from ..models import (
     ALREADY_APPLIED_STATUSES,
     Achievement,
@@ -36,6 +38,7 @@ from ..models import (
     Job,
     JobScore,
     Market,
+    PolicyDecision,
     ResearchExperience,
     ResumeVersion,
     SalaryExpectation,
@@ -83,6 +86,28 @@ def _enum(enum_type: type, value: Any):
 
 def _verification(value: str) -> VerificationStatus:
     return VerificationStatus(value)
+
+
+def _is_valid_validation_report(report: dict[str, Any] | None) -> bool:
+    return bool(
+        isinstance(report, dict)
+        and report.get("validated") is True
+        and isinstance(report.get("claims_checked"), int)
+        and report.get("claims_checked", 0) > 0
+        and isinstance(report.get("validator_version"), str)
+        and report.get("validator_version")
+        and isinstance(report.get("evidence_ids"), list)
+        and report.get("evidence_ids")
+    )
+
+
+def _bump_application_version(conn: sqlite3.Connection, application_id: str | None) -> None:
+    if not application_id:
+        return
+    conn.execute(
+        "UPDATE applications SET version = version + 1, updated_at = ? WHERE id = ?",
+        (utc_now(), application_id),
+    )
 
 
 def _iso(value: str | None) -> str | None:
@@ -776,19 +801,24 @@ class ApplicationRepository:
         self.db = db
 
     def create(self, application: ApplicationRecord) -> str:
+        if application.status is ApplicationStatus.SUBMITTED:
+            raise SubmissionProtectionError(
+                "Applications cannot be created directly in SUBMITTED status; "
+                "use SubmissionService.record_submission_outcome with confirmation evidence."
+            )
         with self.db.transaction() as conn:
             conn.execute(
                 """
                 INSERT INTO applications (
                     id, job_id, candidate_id, status, application_url,
-                    ats_platform, resume_id, submitted_at, confirmation_reference,
+                    ats_platform, version, resume_id, submitted_at, confirmation_reference,
                     confirmation_evidence_path, last_error, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     application.id, application.job_id, application.candidate_id,
                     application.status.value, application.application_url,
-                    application.ats_platform, application.resume_id,
+                    application.ats_platform, application.version, application.resume_id,
                     application.submitted_at, application.confirmation_reference,
                     application.confirmation_evidence_path, application.last_error,
                     application.created_at, application.updated_at,
@@ -811,6 +841,7 @@ class ApplicationRepository:
             status=ApplicationStatus(row["status"]),
             application_url=row["application_url"],
             ats_platform=row["ats_platform"],
+            version=row["version"],
             resume_id=row["resume_id"],
             submitted_at=row["submitted_at"],
             confirmation_reference=row["confirmation_reference"],
@@ -827,6 +858,14 @@ class ApplicationRepository:
                 (job_id, candidate_id),
             ).fetchone()
         return self._row_to_application(row) if row else None
+
+    def list_for_candidate(self, candidate_id: str) -> list[ApplicationRecord]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM applications WHERE candidate_id = ? ORDER BY created_at",
+                (candidate_id,),
+            ).fetchall()
+        return [self._row_to_application(row) for row in rows]
 
     def has_duplicate(self, job_id: str, candidate_id: str) -> bool:
         statuses = tuple(status.value for status in ALREADY_APPLIED_STATUSES)
@@ -889,6 +928,16 @@ class ApplicationRepository:
             ).fetchone()
         return row[0] if row and row[0] else None
 
+    def last_submitted_at(self) -> str | None:
+        statuses = tuple(status.value for status in ALREADY_APPLIED_STATUSES)
+        placeholders = ",".join("?" for _ in statuses)
+        with self.db.connect() as conn:
+            row = conn.execute(
+                f"SELECT max(submitted_at) FROM applications WHERE status IN ({placeholders})",
+                statuses,
+            ).fetchone()
+        return row[0] if row and row[0] else None
+
     def update_status(
         self,
         application_id: str,
@@ -896,6 +945,15 @@ class ApplicationRepository:
         event_type: str = "status_changed",
         message: str | None = None,
     ) -> None:
+        current = self.get(application_id)
+        if current is None:
+            raise ValueError(f"Unknown application: {application_id}")
+        if status is ApplicationStatus.SUBMITTED:
+            raise SubmissionProtectionError(
+                "Direct transition to SUBMITTED is forbidden; use the verified "
+                "SubmissionService submission path."
+            )
+        require_transition(current.status, status)
         with self.db.transaction() as conn:
             conn.execute(
                 "UPDATE applications SET status = ?, updated_at = ? WHERE id = ?",
@@ -910,12 +968,67 @@ class ApplicationRepository:
                 (new_id("event"), application_id, event_type, status.value, message),
             )
 
+    def confirm_submission(
+        self,
+        application_id: str,
+        *,
+        confirmation_evidence: str,
+        submitted_at: str | None = None,
+    ) -> ApplicationRecord:
+        current = self.get(application_id)
+        if current is None:
+            raise ValueError(f"Unknown application: {application_id}")
+        if current.status is not ApplicationStatus.APPLYING:
+            raise SubmissionProtectionError(
+                f"Cannot confirm submission from {current.status.value}; application must be APPLYING."
+            )
+        if not confirmation_evidence or not confirmation_evidence.strip():
+            raise SubmissionProtectionError("Confirmation evidence is required for a successful submission.")
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                UPDATE applications
+                SET status = ?, submitted_at = ?, confirmation_evidence_path = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    ApplicationStatus.SUBMITTED.value,
+                    submitted_at or utc_now(),
+                    confirmation_evidence.strip(),
+                    utc_now(),
+                    application_id,
+                ),
+            )
+            conn.execute(
+                """
+                INSERT INTO workflow_events (
+                    id, application_id, event_type, from_state, to_state, message
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    new_id("event"),
+                    application_id,
+                    "submitted_confirmed",
+                    ApplicationStatus.APPLYING.value,
+                    ApplicationStatus.SUBMITTED.value,
+                    confirmation_evidence.strip(),
+                ),
+            )
+        return self.get(application_id)  # type: ignore[return-value]
+
 
 class DocumentRepository:
     def __init__(self, db: Database):
         self.db = db
 
     def create(self, document: DocumentRecord) -> str:
+        if document.validation_status is DocumentValidationStatus.PASSED and not _is_valid_validation_report(
+            document.validation_report
+        ):
+            raise ValueError(
+                "A document cannot be marked PASSED without a validated report "
+                "(validated, claims_checked, validator_version, evidence_ids)."
+            )
         with self.db.transaction() as conn:
             conn.execute(
                 """
@@ -935,7 +1048,39 @@ class DocumentRepository:
                     document.created_at, document.updated_at,
                 ),
             )
+            _bump_application_version(conn, document.application_id)
         return document.id
+
+    def get(self, document_id: str) -> DocumentRecord | None:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM documents WHERE id = ?", (document_id,)
+            ).fetchone()
+        return self._row_to_document(row) if row else None
+
+    def update_validation(
+        self,
+        document_id: str,
+        status: DocumentValidationStatus,
+        report: dict[str, Any],
+    ) -> DocumentRecord:
+        if status is DocumentValidationStatus.PASSED and not _is_valid_validation_report(report):
+            raise ValueError(
+                "A document cannot be marked PASSED without a validated report "
+                "(validated, claims_checked, validator_version, evidence_ids)."
+            )
+        document = self.get(document_id)
+        if document is None:
+            raise ValueError(f"Unknown document: {document_id}")
+        with self.db.transaction() as conn:
+            conn.execute(
+                "UPDATE documents SET validation_status = ?, validation_report_json = ?, updated_at = ? WHERE id = ?",
+                (status.value, _json(report), utc_now(), document_id),
+            )
+            _bump_application_version(conn, document.application_id)
+        updated = self.get(document_id)
+        assert updated is not None
+        return updated
 
     def list_for_application(self, application_id: str) -> list[DocumentRecord]:
         with self.db.connect() as conn:
@@ -974,16 +1119,19 @@ class ApplicationAnswerRepository:
                 """
                 INSERT INTO application_answers (
                     id, application_id, question_key, question_text, answer_text,
-                    source, verified, policy_category, review_required, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    source, verified, policy_category, review_required, required,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     answer.id, answer.application_id, answer.question_key,
                     answer.question_text, answer.answer_text, answer.source,
                     int(answer.verified), answer.policy_category.value,
-                    int(answer.review_required), answer.created_at, answer.updated_at,
+                    int(answer.review_required), int(answer.required),
+                    answer.created_at, answer.updated_at,
                 ),
             )
+            _bump_application_version(conn, answer.application_id)
         return answer.id
 
     def list_for_application(self, application_id: str) -> list[ApplicationAnswerRecord]:
@@ -1003,11 +1151,27 @@ class ApplicationAnswerRepository:
                 verified=bool(row["verified"]),
                 policy_category=AnswerCategory(row["policy_category"]),
                 review_required=bool(row["review_required"]),
+                required=bool(row["required"]),
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
             )
             for row in rows
         ]
+
+
+def _audit_payload(record: AuditRecord) -> str:
+    return _json({
+        "application_id": record.application_id,
+        "job_id": record.job_id,
+        "event_type": record.event_type,
+        "actor": record.actor,
+        "candidate_profile_version": record.candidate_profile_version,
+        "document_versions": record.document_versions,
+        "answers": record.answers,
+        "policy_decision": record.policy_decision,
+        "timestamp": record.timestamp,
+        "confirmation_evidence": record.confirmation_evidence,
+    })
 
 
 class AuditRepository:
@@ -1020,18 +1184,7 @@ class AuditRepository:
                 "SELECT record_hash FROM audit_logs ORDER BY rowid DESC LIMIT 1"
             ).fetchone()
             previous_hash = previous["record_hash"] if previous else None
-            payload = _json({
-                "application_id": record.application_id,
-                "job_id": record.job_id,
-                "event_type": record.event_type,
-                "actor": record.actor,
-                "candidate_profile_version": record.candidate_profile_version,
-                "document_versions": record.document_versions,
-                "answers": record.answers,
-                "policy_decision": record.policy_decision,
-                "timestamp": record.timestamp,
-                "confirmation_evidence": record.confirmation_evidence,
-            })
+            payload = _audit_payload(record)
             record_hash = hashlib.sha256(
                 f"{previous_hash or ''}{payload}".encode("utf-8")
             ).hexdigest()
@@ -1071,6 +1224,35 @@ class AuditRepository:
             )
         return audit
 
+    def verify_chain(self) -> bool:
+        """Recompute the append-only hash chain and report whether it is intact."""
+        with self.db.connect() as conn:
+            rows = conn.execute("SELECT * FROM audit_logs ORDER BY rowid").fetchall()
+        previous_hash: str | None = None
+        for row in rows:
+            record = AuditRecord(
+                id=row["id"],
+                application_id=row["application_id"],
+                job_id=row["job_id"],
+                event_type=row["event_type"],
+                actor=row["actor"],
+                candidate_profile_version=row["candidate_profile_version"],
+                document_versions=_loads(row["document_versions_json"], {}),
+                answers=_loads(row["answers_json"], {}),
+                policy_decision=_loads(row["policy_decision_json"], {}),
+                timestamp=row["timestamp"],
+                previous_hash=row["previous_hash"],
+                record_hash=row["record_hash"],
+                confirmation_evidence=row["confirmation_evidence"],
+            )
+            expected = hashlib.sha256(
+                f"{previous_hash or ''}{_audit_payload(record)}".encode("utf-8")
+            ).hexdigest()
+            if record.previous_hash != previous_hash or record.record_hash != expected:
+                return False
+            previous_hash = record.record_hash
+        return True
+
     def list_for_application(self, application_id: str) -> list[AuditRecord]:
         with self.db.connect() as conn:
             rows = conn.execute(
@@ -1107,13 +1289,24 @@ class SubmissionPermissionRepository:
                 """
                 INSERT INTO submission_permissions (
                     id, application_id, policy_version, decision, mode,
-                    reasons_json, conditions_json, decided_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    reasons_json, conditions_json, application_version,
+                    document_versions_json, authorization_fingerprint,
+                    human_approved, approved_by, approval_source, approval_at,
+                    audit_ref, decided_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(application_id, policy_version) DO UPDATE SET
                     decision = excluded.decision,
                     mode = excluded.mode,
                     reasons_json = excluded.reasons_json,
                     conditions_json = excluded.conditions_json,
+                    application_version = excluded.application_version,
+                    document_versions_json = excluded.document_versions_json,
+                    authorization_fingerprint = excluded.authorization_fingerprint,
+                    human_approved = excluded.human_approved,
+                    approved_by = excluded.approved_by,
+                    approval_source = excluded.approval_source,
+                    approval_at = excluded.approval_at,
+                    audit_ref = excluded.audit_ref,
                     decided_at = excluded.decided_at,
                     expires_at = excluded.expires_at
                 """,
@@ -1121,11 +1314,58 @@ class SubmissionPermissionRepository:
                     permission.id, permission.application_id,
                     permission.policy_version, permission.decision.value,
                     permission.mode.value, _json(list(permission.reasons)),
-                    _json(permission.conditions), permission.decided_at,
+                    _json(permission.conditions), permission.application_version,
+                    _json(permission.document_versions),
+                    permission.authorization_fingerprint,
+                    int(permission.human_approved), permission.approved_by,
+                    permission.approval_source, permission.approval_at,
+                    permission.audit_ref, permission.decided_at,
                     permission.expires_at,
                 ),
             )
         return permission.id
+
+    def get(self, application_id: str, policy_version: str) -> SubmissionPermissionRecord | None:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM submission_permissions WHERE application_id = ? AND policy_version = ?",
+                (application_id, policy_version),
+            ).fetchone()
+        return self._row_to_permission(row) if row else None
+
+    def is_human_approved(
+        self,
+        application_id: str,
+        policy_version: str,
+        authorization_fingerprint: str,
+    ) -> bool:
+        permission = self.get(application_id, policy_version)
+        return bool(
+            permission
+            and permission.human_approved
+            and permission.authorization_fingerprint == authorization_fingerprint
+        )
+
+    def _row_to_permission(self, row: sqlite3.Row) -> SubmissionPermissionRecord:
+        return SubmissionPermissionRecord(
+            id=row["id"],
+            application_id=row["application_id"],
+            policy_version=row["policy_version"],
+            decision=PolicyDecision(row["decision"]),
+            mode=SubmissionMode(row["mode"]),
+            reasons=tuple(_loads(row["reasons_json"], [])),
+            conditions=_loads(row["conditions_json"], {}),
+            application_version=row["application_version"],
+            document_versions=_loads(row["document_versions_json"], {}),
+            authorization_fingerprint=row["authorization_fingerprint"] or "",
+            human_approved=bool(row["human_approved"]),
+            approved_by=row["approved_by"],
+            approval_source=row["approval_source"],
+            approval_at=row["approval_at"],
+            audit_ref=row["audit_ref"],
+            decided_at=row["decided_at"],
+            expires_at=row["expires_at"],
+        )
 
 
 class WorkflowEventRepository:

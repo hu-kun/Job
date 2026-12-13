@@ -129,7 +129,9 @@
     {"id": "skill_007", "name": "Data modeling", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_007"},
     {"id": "skill_008", "name": "Product discovery", "category": "product", "verification_status": "verified", "evidence": "synthetic_work_sample_008"},
     {"id": "skill_009", "name": "Roadmap planning", "category": "product", "verification_status": "verified", "evidence": "synthetic_work_sample_009"},
-    {"id": "skill_010", "name": "Program management", "category": "delivery", "verification_status": "verified", "evidence": "synthetic_work_sample_010"}
+    {"id": "skill_010", "name": "Program management", "category": "delivery", "verification_status": "verified", "evidence": "synthetic_work_sample_010"},
+    {"id": "skill_011", "name": "Stakeholder management", "category": "delivery", "verification_status": "verified", "evidence": "synthetic_work_sample_011"},
+    {"id": "skill_012", "name": "Data platforms", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_012"}
   ],
   "research": [
     {

@@ -216,11 +216,36 @@ and verification, document validation, duplicate protection, ATS permission,
 verified mandatory answers, monthly limit (300), daily/per-employer limits,
 cooldown, spacing, and explicit authorization.
 
+### P0 submission authorization and document validation
+
+`src/job_agent/applications/submission_service.py` builds every policy input
+from SQLite and the candidate knowledge base. Callers supply only an
+application ID; counters, duplicate flags and verification booleans are not
+accepted from callers.
+
+Human approval is persisted in `submission_permissions` and tied to a SHA-256
+fingerprint of the application version, candidate version, policy version,
+document versions/content hashes/validation reports and answer content.
+Changing materials invalidates the approval. AI/system sources are rejected;
+only allowlisted human sources can authorize.
+
+`src/job_agent/documents/validation.py` requires structured claims with
+evidence IDs and validates them against verified candidate facts. A document
+cannot be stored as `PASSED` without a validated report. The production
+document generator is still pending; the test-only generator uses this
+validator.
+
+`SUBMITTED` is protected: applications cannot be created or transitioned
+directly into it. Only a verified `SubmissionOutcome.SUBMITTED` with
+confirmation evidence can confirm a submission. Failed/CAPTCHA/login/OTP
+outcomes never produce a success record.
+
 ### Audit
 
 `audit_logs` is append-only, enforced by SQLite triggers. Records form a hash
 chain and include application ID, job ID, candidate-profile version, document
 versions, answers, policy decision, timestamp, and confirmation evidence.
+`AuditRepository.verify_chain` recomputes the chain and detects tampering.
 
 ## Database schema
 
@@ -249,6 +274,17 @@ and content hash; large blobs are not stored in SQLite.
 
 Everything is fabricated. Emails end in `.test`, URLs use `.test` domains, and
 the candidate is fictional.
+
+## Testing and QA
+
+- Testing guide: [docs/testing.md](docs/testing.md)
+- QA audit report: [QA_AUDIT.md](QA_AUDIT.md)
+- Full suite: `./scripts/run_tests.sh`
+- Coverage: `./scripts/run_tests_with_coverage.sh`
+
+The test suite uses temporary SQLite databases, synthetic fixtures, and mocked
+external services. It does not use real API keys, Gmail, employer accounts, or
+browser submissions.
 
 ## Current limitations
 

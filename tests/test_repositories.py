@@ -38,6 +38,7 @@ from job_agent.models import (
     new_id,
     utc_now,
 )
+from tests.support import seed_submitted_application
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,7 +65,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(len(loaded.education), 2)
         self.assertEqual(len(loaded.employment), 3)
         self.assertEqual(len(loaded.achievements), 4)
-        self.assertEqual(len(loaded.skills), 10)
+        self.assertEqual(len(loaded.skills), 12)
         self.assertEqual(len(loaded.immigration_profiles), 5)
         self.assertEqual(len(loaded.resumes), 1)
         self.assertEqual(len(loaded.cover_letter_templates), 1)
@@ -78,7 +79,7 @@ class RepositoryTests(unittest.TestCase):
                 ("education", 2),
                 ("employment_history", 3),
                 ("achievements", 4),
-                ("candidate_skills", 10),
+                ("candidate_skills", 12),
                 ("research_experience", 1),
                 ("immigration_profiles", 5),
                 ("resumes", 1),
@@ -127,16 +128,12 @@ class RepositoryTests(unittest.TestCase):
         job_repo.upsert(job)
         CandidateRepository(self.db).save(self.candidate)
         repo = ApplicationRepository(self.db)
-        application = ApplicationRecord(
-            id=new_id("app"),
-            job_id=job.id,
+        seed_submitted_application(
+            self.db,
+            job=job,
             candidate_id=self.candidate.id,
-            status=ApplicationStatus.SUBMITTED,
-            application_url=job.apply_url,
-            ats_platform=job.ats_platform,
             submitted_at="2026-12-13T01:00:00Z",
         )
-        repo.create(application)
         self.assertTrue(repo.has_duplicate(job.id, self.candidate.id))
         self.assertEqual(repo.count_submitted_between("2026-12-01T00:00:00Z", "2027-01-01T00:00:00Z"), 1)
         self.assertEqual(repo.count_submitted_for_employer_since(job.employer, "2026-12-01T00:00:00Z"), 1)
@@ -170,6 +167,13 @@ class RepositoryTests(unittest.TestCase):
             file_format=DocumentFormat.MD,
             content_hash="hash",
             validation_status=DocumentValidationStatus.PASSED,
+            validation_report={
+                "validated": True,
+                "passed": True,
+                "claims_checked": 1,
+                "validator_version": "qa-test",
+                "evidence_ids": ["qa-evidence"],
+            },
         )
         doc_repo.create(document)
         docs = doc_repo.list_for_application(application.id)
@@ -200,7 +204,7 @@ class RepositoryTests(unittest.TestCase):
             id=new_id("app"),
             job_id=job.id,
             candidate_id=self.candidate.id,
-            status=ApplicationStatus.SUBMITTED,
+            status=ApplicationStatus.READY,
             application_url=job.apply_url,
             ats_platform=job.ats_platform,
         )
