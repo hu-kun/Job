@@ -145,6 +145,23 @@ approval invalidation.
 - malicious job-description isolation
 - actual DOCX structure/Unicode and PDF structure
 
-The current suite has 302 discovered tests: 299 passed, 0 failed, 3 skipped.
-Coverage is reported separately: 89.36% statement, 73.74% branch, 85.88%
-combined.
+The current suite has 328 discovered tests: 325 passed, 0 failed, 3 skipped.
+Coverage is reported separately: 89.69% statement, 74.36% branch, 86.28%
+combined. The pre-Milestone-5 baseline remains recorded in `QA_AUDIT.md` as
+302 discovered / 299 passed / 3 skipped.
+
+## Milestone 5 tests
+
+`tests/test_transaction_integrity_m5.py` covers atomic authorization and
+submission confirmation, injected failures, audit-chain rollback consistency,
+application-version rollback consistency, concurrent authorization, concurrent
+duplicate confirmation, idempotent authorization, and different-actor approval
+conflict.
+
+`tests/test_workflow_orchestrator_m5.py` covers the full synthetic workflow,
+dry-run, discovery, ineligible jobs, unknown immigration, incomplete and
+conflicted candidate facts, duplicate jobs, missing evidence, document
+generation failure, successful resume/cover-letter generation, regeneration,
+candidate evidence changes, approval invalidation, application-creation
+failure, interruption/restart, idempotent repetition, the 300 monthly limit,
+and the no-submission/no-employer-contact boundary.

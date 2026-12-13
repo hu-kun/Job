@@ -269,3 +269,33 @@ text PDF. No browser or external renderer is used.
 
 **Trade-off:** PDF layout is basic and ASCII-safe; richer layout/CJK fonts are a
 later enhancement. DOCX preserves Unicode.
+
+## ADR-026: Authorization and submission confirmation are atomic
+
+**Decision:** Human authorization writes the permission row and audit event in
+one `BEGIN IMMEDIATE` SQLite transaction. Successful submission confirmation
+writes the status/event and audit record in one transaction. Repository methods
+accept an existing connection so they do not commit independently.
+
+**Why:** A crash or exception between the two writes must not leave an approval
+or submission status without its audit trail, or vice versa.
+
+**Concurrency:** `BEGIN IMMEDIATE` serializes writers. Repeated authorization
+with the same fingerprint is idempotent; a different human actor cannot
+overwrite an existing approval. Concurrent confirmation attempts can produce
+only one SUBMITTED transition.
+
+**Version mutation:** authorization and confirmation themselves do not bump the
+application version; document/answer writes do. Any future version mutation
+added to these operations must participate in the same transaction.
+
+## ADR-027: Workflow orchestrator is dry-run first
+
+**Decision:** `WorkflowOrchestrator` discovers/ingests, validates candidate
+facts, evaluates eligibility and scores, generates and validates documents, and
+evaluates submission policy. Dry-run generates documents without application,
+document or permission rows. Normal mode persists applications, document
+versions, scores and policy evaluations, but never authorizes or submits.
+
+**Why:** The workflow must be inspectable before it is allowed to create
+application state. Human approval remains a separate explicit operation.

@@ -973,14 +973,34 @@ class ApplicationRepository:
             ).fetchone()
         return row[0] if row and row[0] else None
 
+    def get_with_connection(self, conn: sqlite3.Connection, application_id: str) -> ApplicationRecord | None:
+        row = conn.execute("SELECT * FROM applications WHERE id = ?", (application_id,)).fetchone()
+        return self._row_to_application(row) if row else None
+
     def update_status(
         self,
         application_id: str,
         status: ApplicationStatus,
         event_type: str = "status_changed",
         message: str | None = None,
+        *,
+        conn: sqlite3.Connection | None = None,
     ) -> None:
-        current = self.get(application_id)
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                self._update_status(own, application_id, status, event_type, message)
+            return
+        self._update_status(conn, application_id, status, event_type, message)
+
+    def _update_status(
+        self,
+        conn: sqlite3.Connection,
+        application_id: str,
+        status: ApplicationStatus,
+        event_type: str,
+        message: str | None,
+    ) -> None:
+        current = self.get_with_connection(conn, application_id)
         if current is None:
             raise ValueError(f"Unknown application: {application_id}")
         if status is ApplicationStatus.SUBMITTED:
@@ -989,19 +1009,18 @@ class ApplicationRepository:
                 "SubmissionService submission path."
             )
         require_transition(current.status, status)
-        with self.db.transaction() as conn:
-            conn.execute(
-                "UPDATE applications SET status = ?, updated_at = ? WHERE id = ?",
-                (status.value, utc_now(), application_id),
-            )
-            conn.execute(
-                """
-                INSERT INTO workflow_events (
-                    id, application_id, event_type, to_state, message
-                ) VALUES (?, ?, ?, ?, ?)
-                """,
-                (new_id("event"), application_id, event_type, status.value, message),
-            )
+        conn.execute(
+            "UPDATE applications SET status = ?, updated_at = ? WHERE id = ?",
+            (status.value, utc_now(), application_id),
+        )
+        conn.execute(
+            """
+            INSERT INTO workflow_events (
+                id, application_id, event_type, to_state, message
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (new_id("event"), application_id, event_type, status.value, message),
+        )
 
     def confirm_submission(
         self,
@@ -1009,8 +1028,32 @@ class ApplicationRepository:
         *,
         confirmation_evidence: str,
         submitted_at: str | None = None,
+        conn: sqlite3.Connection | None = None,
     ) -> ApplicationRecord:
-        current = self.get(application_id)
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                return self._confirm_submission(
+                    own,
+                    application_id,
+                    confirmation_evidence=confirmation_evidence,
+                    submitted_at=submitted_at,
+                )
+        return self._confirm_submission(
+            conn,
+            application_id,
+            confirmation_evidence=confirmation_evidence,
+            submitted_at=submitted_at,
+        )
+
+    def _confirm_submission(
+        self,
+        conn: sqlite3.Connection,
+        application_id: str,
+        *,
+        confirmation_evidence: str,
+        submitted_at: str | None,
+    ) -> ApplicationRecord:
+        current = self.get_with_connection(conn, application_id)
         if current is None:
             raise ValueError(f"Unknown application: {application_id}")
         if current.status is not ApplicationStatus.APPLYING:
@@ -1019,37 +1062,40 @@ class ApplicationRepository:
             )
         if not confirmation_evidence or not confirmation_evidence.strip():
             raise SubmissionProtectionError("Confirmation evidence is required for a successful submission.")
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                UPDATE applications
-                SET status = ?, submitted_at = ?, confirmation_evidence_path = ?, updated_at = ?
-                WHERE id = ?
-                """,
-                (
-                    ApplicationStatus.SUBMITTED.value,
-                    submitted_at or utc_now(),
-                    confirmation_evidence.strip(),
-                    utc_now(),
-                    application_id,
-                ),
-            )
-            conn.execute(
-                """
-                INSERT INTO workflow_events (
-                    id, application_id, event_type, from_state, to_state, message
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    new_id("event"),
-                    application_id,
-                    "submitted_confirmed",
-                    ApplicationStatus.APPLYING.value,
-                    ApplicationStatus.SUBMITTED.value,
-                    confirmation_evidence.strip(),
-                ),
-            )
-        return self.get(application_id)  # type: ignore[return-value]
+        conn.execute(
+            """
+            UPDATE applications
+            SET status = ?, submitted_at = ?, confirmation_evidence_path = ?, updated_at = ?
+            WHERE id = ? AND status = ?
+            """,
+            (
+                ApplicationStatus.SUBMITTED.value,
+                submitted_at or utc_now(),
+                confirmation_evidence.strip(),
+                utc_now(),
+                application_id,
+                ApplicationStatus.APPLYING.value,
+            ),
+        )
+        row = conn.execute("SELECT * FROM applications WHERE id = ?", (application_id,)).fetchone()
+        if row is None or row["status"] != ApplicationStatus.SUBMITTED.value:
+            raise SubmissionProtectionError("Submission confirmation lost a concurrent status race.")
+        conn.execute(
+            """
+            INSERT INTO workflow_events (
+                id, application_id, event_type, from_state, to_state, message
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                new_id("event"),
+                application_id,
+                "submitted_confirmed",
+                ApplicationStatus.APPLYING.value,
+                ApplicationStatus.SUBMITTED.value,
+                confirmation_evidence.strip(),
+            ),
+        )
+        return self._row_to_application(row)
 
 
 class DocumentRepository:
@@ -1253,50 +1299,55 @@ class AuditRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    def append(self, record: AuditRecord) -> AuditRecord:
-        with self.db.transaction() as conn:
-            previous = conn.execute(
-                "SELECT record_hash FROM audit_logs ORDER BY rowid DESC LIMIT 1"
-            ).fetchone()
-            previous_hash = previous["record_hash"] if previous else None
-            payload = _audit_payload(record)
-            record_hash = hashlib.sha256(
-                f"{previous_hash or ''}{payload}".encode("utf-8")
-            ).hexdigest()
-            audit = AuditRecord(
-                id=record.id or new_id("audit"),
-                application_id=record.application_id,
-                job_id=record.job_id,
-                event_type=record.event_type,
-                actor=record.actor,
-                candidate_profile_version=record.candidate_profile_version,
-                document_versions=record.document_versions,
-                answers=record.answers,
-                policy_decision=record.policy_decision,
-                timestamp=record.timestamp or utc_now(),
-                previous_hash=previous_hash,
-                record_hash=record_hash,
-                confirmation_evidence=record.confirmation_evidence,
-            )
-            conn.execute(
-                """
-                INSERT INTO audit_logs (
-                    id, application_id, job_id, event_type, actor,
-                    candidate_profile_version, document_versions_json,
-                    answers_json, policy_decision_json, timestamp,
-                    previous_hash, record_hash, confirmation_evidence
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    audit.id, audit.application_id, audit.job_id,
-                    audit.event_type, audit.actor,
-                    audit.candidate_profile_version,
-                    _json(audit.document_versions), _json(audit.answers),
-                    _json(audit.policy_decision), audit.timestamp,
-                    audit.previous_hash, audit.record_hash,
-                    audit.confirmation_evidence,
-                ),
-            )
+    def append(self, record: AuditRecord, *, conn: sqlite3.Connection | None = None) -> AuditRecord:
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                return self._append(own, record)
+        return self._append(conn, record)
+
+    def _append(self, conn: sqlite3.Connection, record: AuditRecord) -> AuditRecord:
+        previous = conn.execute(
+            "SELECT record_hash FROM audit_logs ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        previous_hash = previous["record_hash"] if previous else None
+        payload = _audit_payload(record)
+        record_hash = hashlib.sha256(
+            f"{previous_hash or ''}{payload}".encode("utf-8")
+        ).hexdigest()
+        audit = AuditRecord(
+            id=record.id or new_id("audit"),
+            application_id=record.application_id,
+            job_id=record.job_id,
+            event_type=record.event_type,
+            actor=record.actor,
+            candidate_profile_version=record.candidate_profile_version,
+            document_versions=record.document_versions,
+            answers=record.answers,
+            policy_decision=record.policy_decision,
+            timestamp=record.timestamp or utc_now(),
+            previous_hash=previous_hash,
+            record_hash=record_hash,
+            confirmation_evidence=record.confirmation_evidence,
+        )
+        conn.execute(
+            """
+            INSERT INTO audit_logs (
+                id, application_id, job_id, event_type, actor,
+                candidate_profile_version, document_versions_json,
+                answers_json, policy_decision_json, timestamp,
+                previous_hash, record_hash, confirmation_evidence
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                audit.id, audit.application_id, audit.job_id,
+                audit.event_type, audit.actor,
+                audit.candidate_profile_version,
+                _json(audit.document_versions), _json(audit.answers),
+                _json(audit.policy_decision), audit.timestamp,
+                audit.previous_hash, audit.record_hash,
+                audit.confirmation_evidence,
+            ),
+        )
         return audit
 
     def verify_chain(self) -> bool:
@@ -1358,54 +1409,92 @@ class SubmissionPermissionRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    def record(self, permission: SubmissionPermissionRecord) -> str:
-        with self.db.transaction() as conn:
-            conn.execute(
-                """
-                INSERT INTO submission_permissions (
-                    id, application_id, policy_version, decision, mode,
-                    reasons_json, conditions_json, application_version,
-                    document_versions_json, authorization_fingerprint,
-                    human_approved, approved_by, approval_source, approval_at,
-                    audit_ref, decided_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(application_id, policy_version) DO UPDATE SET
-                    decision = excluded.decision,
-                    mode = excluded.mode,
-                    reasons_json = excluded.reasons_json,
-                    conditions_json = excluded.conditions_json,
-                    application_version = excluded.application_version,
-                    document_versions_json = excluded.document_versions_json,
-                    authorization_fingerprint = excluded.authorization_fingerprint,
-                    human_approved = excluded.human_approved,
-                    approved_by = excluded.approved_by,
-                    approval_source = excluded.approval_source,
-                    approval_at = excluded.approval_at,
-                    audit_ref = excluded.audit_ref,
-                    decided_at = excluded.decided_at,
-                    expires_at = excluded.expires_at
-                """,
-                (
-                    permission.id, permission.application_id,
-                    permission.policy_version, permission.decision.value,
-                    permission.mode.value, _json(list(permission.reasons)),
-                    _json(permission.conditions), permission.application_version,
-                    _json(permission.document_versions),
-                    permission.authorization_fingerprint,
-                    int(permission.human_approved), permission.approved_by,
-                    permission.approval_source, permission.approval_at,
-                    permission.audit_ref, permission.decided_at,
-                    permission.expires_at,
-                ),
-            )
+    def record(self, permission: SubmissionPermissionRecord, *, conn: sqlite3.Connection | None = None) -> str:
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                return self._record(own, permission)
+        return self._record(conn, permission)
+
+    def _record(self, conn: sqlite3.Connection, permission: SubmissionPermissionRecord) -> str:
+        conn.execute(
+            """
+            INSERT INTO submission_permissions (
+                id, application_id, policy_version, decision, mode,
+                reasons_json, conditions_json, application_version,
+                document_versions_json, authorization_fingerprint,
+                human_approved, approved_by, approval_source, approval_at,
+                audit_ref, decided_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(application_id, policy_version) DO UPDATE SET
+                decision = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.decision ELSE excluded.decision END,
+                mode = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.mode ELSE excluded.mode END,
+                reasons_json = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.reasons_json ELSE excluded.reasons_json END,
+                conditions_json = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.conditions_json ELSE excluded.conditions_json END,
+                application_version = excluded.application_version,
+                document_versions_json = excluded.document_versions_json,
+                authorization_fingerprint = excluded.authorization_fingerprint,
+                human_approved = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN 1 ELSE excluded.human_approved END,
+                approved_by = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.approved_by ELSE excluded.approved_by END,
+                approval_source = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.approval_source ELSE excluded.approval_source END,
+                approval_at = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN submission_permissions.approval_at ELSE excluded.approval_at END,
+                audit_ref = CASE
+                    WHEN submission_permissions.human_approved = 1
+                     AND submission_permissions.authorization_fingerprint = excluded.authorization_fingerprint
+                    THEN COALESCE(submission_permissions.audit_ref, excluded.audit_ref)
+                    ELSE excluded.audit_ref END,
+                decided_at = excluded.decided_at,
+                expires_at = excluded.expires_at
+            """,
+            (
+                permission.id, permission.application_id,
+                permission.policy_version, permission.decision.value,
+                permission.mode.value, _json(list(permission.reasons)),
+                _json(permission.conditions), permission.application_version,
+                _json(permission.document_versions),
+                permission.authorization_fingerprint,
+                int(permission.human_approved), permission.approved_by,
+                permission.approval_source, permission.approval_at,
+                permission.audit_ref, permission.decided_at,
+                permission.expires_at,
+            ),
+        )
         return permission.id
 
-    def get(self, application_id: str, policy_version: str) -> SubmissionPermissionRecord | None:
-        with self.db.connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM submission_permissions WHERE application_id = ? AND policy_version = ?",
-                (application_id, policy_version),
-            ).fetchone()
+    def get(self, application_id: str, policy_version: str, *, conn: sqlite3.Connection | None = None) -> SubmissionPermissionRecord | None:
+        if conn is None:
+            with self.db.connect() as own:
+                return self._get(own, application_id, policy_version)
+        return self._get(conn, application_id, policy_version)
+
+    def _get(self, conn: sqlite3.Connection, application_id: str, policy_version: str) -> SubmissionPermissionRecord | None:
+        row = conn.execute(
+            "SELECT * FROM submission_permissions WHERE application_id = ? AND policy_version = ?",
+            (application_id, policy_version),
+        ).fetchone()
         return self._row_to_permission(row) if row else None
 
     def is_human_approved(

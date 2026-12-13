@@ -4,6 +4,11 @@ The service builds every policy-critical input from SQLite and the candidate
 knowledge base. Callers supply only an application ID; they cannot pass
 counters, duplicate flags, verification flags, or authorization booleans.
 
+WARNING: `source` and `actor` are caller-supplied and allowlisted; they are not
+a proof of human identity. This is a development-only approval boundary. A
+production boundary requires authenticated local approval (see
+docs/human-approval-boundary.md).
+
 Human approval is persisted in submission_permissions and tied to a
 fingerprint of:
 - application ID and application version
@@ -311,42 +316,78 @@ class SubmissionService:
             "document_versions": evaluation.document_versions,
             "mode": evaluation.preview_decision.mode.value if evaluation.preview_decision else None,
         }
-        audit = self.audit.append(
-            AuditRecord(
-                id=new_id("audit"),
-                application_id=application_id,
-                job_id=evaluation.application.job_id,
-                event_type="human_authorization",
-                actor=actor.strip(),
-                candidate_profile_version=evaluation.candidate_version or 0,
-                document_versions=evaluation.document_versions,
-                answers=evaluation.answers_snapshot,
-                policy_decision=policy_decision,
-                timestamp=utc_now(),
-                previous_hash=None,
-                record_hash="",
-            )
-        )
-        self.permissions.record(
-            SubmissionPermissionRecord(
-                id=new_id("permission"),
-                application_id=application_id,
-                policy_version=str(self.config.submission_policy.version),
-                decision=PolicyDecision.ALLOWED,
-                mode=evaluation.preview_decision.mode if evaluation.preview_decision else self.config.submission_policy.mode,
-                reasons=evaluation.preview_decision.reasons if evaluation.preview_decision else (),
-                conditions={"fingerprint": evaluation.authorization_fingerprint},
-                application_version=evaluation.application_version or 1,
-                document_versions=evaluation.document_versions,
-                authorization_fingerprint=evaluation.authorization_fingerprint,
-                human_approved=True,
-                approved_by=actor.strip(),
-                approval_source=source_key,
-                approval_at=utc_now(),
-                audit_ref=audit.id,
-                decided_at=utc_now(),
-            )
-        )
+        policy_version = str(self.config.submission_policy.version)
+        permission_id = new_id("permission")
+        idempotent_existing = False
+        # Authorization writes are one transaction: the permission row and the
+        # append-only audit event either both exist or neither exists.
+        with self.db.transaction(immediate=True) as conn:
+            current = self._current_versions(conn, application_id)
+            if current is None:
+                raise SubmissionNotAuthorized("Application not found.")
+            app_version, candidate_version = current
+            if (
+                app_version != evaluation.application_version
+                or candidate_version != evaluation.candidate_version
+            ):
+                raise SubmissionNotAuthorized(
+                    "Application materials changed during approval; review the latest version."
+                )
+            existing = self.permissions.get(application_id, policy_version, conn=conn)
+            if existing is not None and existing.human_approved:
+                if existing.authorization_fingerprint == evaluation.authorization_fingerprint:
+                    if existing.approved_by != actor.strip() or existing.approval_source != source_key:
+                        raise SubmissionNotAuthorized(
+                            "This application is already approved by a different human actor; "
+                            "review the existing approval instead of overwriting it."
+                        )
+                    # Idempotent repeat: the same human approval already exists.
+                    idempotent_existing = True
+                else:
+                    raise SubmissionNotAuthorized(
+                        "A different human approval already exists for this application; review the conflict."
+                    )
+
+            if not idempotent_existing:
+                permission = SubmissionPermissionRecord(
+                    id=permission_id,
+                    application_id=application_id,
+                    policy_version=policy_version,
+                    decision=PolicyDecision.ALLOWED,
+                    mode=evaluation.preview_decision.mode if evaluation.preview_decision else self.config.submission_policy.mode,
+                    reasons=evaluation.preview_decision.reasons if evaluation.preview_decision else (),
+                    conditions={"fingerprint": evaluation.authorization_fingerprint},
+                    application_version=evaluation.application_version or 1,
+                    document_versions=evaluation.document_versions,
+                    authorization_fingerprint=evaluation.authorization_fingerprint,
+                    human_approved=True,
+                    approved_by=actor.strip(),
+                    approval_source=source_key,
+                    approval_at=utc_now(),
+                    audit_ref=None,
+                    decided_at=utc_now(),
+                )
+                # Write the permission first so a failure in the audit write proves
+                # the entire operation rolls back.
+                self.permissions.record(permission, conn=conn)
+                audit = self.audit.append(
+                    AuditRecord(
+                        id=new_id("audit"),
+                        application_id=application_id,
+                        job_id=evaluation.application.job_id,
+                        event_type="human_authorization",
+                        actor=actor.strip(),
+                        candidate_profile_version=evaluation.candidate_version or 0,
+                        document_versions=evaluation.document_versions,
+                        answers=evaluation.answers_snapshot,
+                        policy_decision=policy_decision,
+                        timestamp=utc_now(),
+                        previous_hash=None,
+                        record_hash="",
+                    ),
+                    conn=conn,
+                )
+                self.permissions.record(replace(permission, audit_ref=audit.id), conn=conn)
         return self.evaluate(application_id)
 
     # ---------------------------------------------------------------- submission lifecycle
@@ -403,74 +444,118 @@ class SubmissionService:
                     "Submission policy does not allow this application: "
                     + "; ".join(evaluation.decision.reasons)
                 )
-            confirmed = self.apps.confirm_submission(
+            policy_version = str(self.config.submission_policy.version)
+            with self.db.transaction(immediate=True) as conn:
+                current = self._current_versions(conn, application_id)
+                if current is None:
+                    raise SubmissionServiceError("Application not found.")
+                app_version, candidate_version = current
+                if app_version != evaluation.application_version or candidate_version != evaluation.candidate_version:
+                    raise SubmissionNotAuthorized(
+                        "Application materials changed before submission confirmation; review the latest version."
+                    )
+                permission = self.permissions.get(application_id, policy_version, conn=conn)
+                if (
+                    permission is None
+                    or not permission.human_approved
+                    or permission.authorization_fingerprint != evaluation.authorization_fingerprint
+                ):
+                    raise SubmissionNotAuthorized(
+                        "No valid human authorization matches the current application materials."
+                    )
+                confirmed = self.apps.confirm_submission(
+                    application_id,
+                    confirmation_evidence=confirmation_evidence.strip(),
+                    submitted_at=submitted_at,
+                    conn=conn,
+                )
+                self.audit.append(
+                    AuditRecord(
+                        id=new_id("audit"),
+                        application_id=application_id,
+                        job_id=application.job_id,
+                        event_type="submitted",
+                        actor=actor,
+                        candidate_profile_version=evaluation.candidate_version or 0,
+                        document_versions=evaluation.document_versions,
+                        answers=evaluation.answers_snapshot,
+                        policy_decision={
+                            "decision": PolicyDecision.ALLOWED.value,
+                            "fingerprint": evaluation.authorization_fingerprint,
+                        },
+                        timestamp=utc_now(),
+                        previous_hash=None,
+                        record_hash="",
+                        confirmation_evidence=confirmation_evidence.strip(),
+                    ),
+                    conn=conn,
+                )
+            return confirmed
+
+        target = status_for_submission_outcome(outcome)
+        if target is ApplicationStatus.SUBMITTED:
+            raise SubmissionProtectionError("Unconfirmed outcomes can never produce SUBMITTED status.")
+        with self.db.transaction(immediate=True) as conn:
+            current = self.apps.get_with_connection(conn, application_id)
+            if current is None:
+                raise SubmissionServiceError("Application not found.")
+            if current.status is target:
+                return current
+            if current.status not in {
+                ApplicationStatus.READY,
+                ApplicationStatus.APPLYING,
+                ApplicationStatus.REVIEW_REQUIRED,
+            }:
+                raise SubmissionServiceError(
+                    f"Cannot record {outcome.value} from status {current.status.value}."
+                )
+            self.apps.update_status(
                 application_id,
-                confirmation_evidence=confirmation_evidence.strip(),
-                submitted_at=submitted_at,
+                target,
+                f"submission_{outcome.value}",
+                confirmation_evidence.strip() if confirmation_evidence else None,
+                conn=conn,
             )
             self.audit.append(
                 AuditRecord(
                     id=new_id("audit"),
                     application_id=application_id,
                     job_id=application.job_id,
-                    event_type="submitted",
+                    event_type=f"submission_{outcome.value}",
                     actor=actor,
-                    candidate_profile_version=evaluation.candidate_version or 0,
-                    document_versions=evaluation.document_versions,
-                    answers=evaluation.answers_snapshot,
-                    policy_decision={
-                        "decision": PolicyDecision.ALLOWED.value,
-                        "fingerprint": evaluation.authorization_fingerprint,
-                    },
+                    candidate_profile_version=0,
+                    document_versions={},
+                    answers={},
+                    policy_decision={"outcome": outcome.value, "resulting_status": target.value},
                     timestamp=utc_now(),
                     previous_hash=None,
                     record_hash="",
-                    confirmation_evidence=confirmation_evidence.strip(),
-                )
+                    confirmation_evidence=confirmation_evidence.strip() if confirmation_evidence else None,
+                ),
+                conn=conn,
             )
-            return confirmed
-
-        target = status_for_submission_outcome(outcome)
-        if target is ApplicationStatus.SUBMITTED:
-            raise SubmissionProtectionError("Unconfirmed outcomes can never produce SUBMITTED status.")
-        if application.status is target:
-            return application
-        if application.status not in {
-            ApplicationStatus.READY,
-            ApplicationStatus.APPLYING,
-            ApplicationStatus.REVIEW_REQUIRED,
-        }:
-            raise SubmissionServiceError(
-                f"Cannot record {outcome.value} from status {application.status.value}."
-            )
-        self.apps.update_status(
-            application_id,
-            target,
-            f"submission_{outcome.value}",
-            confirmation_evidence.strip() if confirmation_evidence else None,
-        )
-        self.audit.append(
-            AuditRecord(
-                id=new_id("audit"),
-                application_id=application_id,
-                job_id=application.job_id,
-                event_type=f"submission_{outcome.value}",
-                actor=actor,
-                candidate_profile_version=0,
-                document_versions={},
-                answers={},
-                policy_decision={"outcome": outcome.value, "resulting_status": target.value},
-                timestamp=utc_now(),
-                previous_hash=None,
-                record_hash="",
-                confirmation_evidence=confirmation_evidence.strip() if confirmation_evidence else None,
-            )
-        )
         updated = self.apps.get(application_id)
         assert updated is not None
         return updated
 
+    def rules_for(self, job: Job) -> ImmigrationRules:
+        """Return the configured immigration rules for a job's market."""
+        return self._rules(job)
+
     # ---------------------------------------------------------------- helpers
+    def _current_versions(self, conn, application_id: str) -> tuple[int, int | None] | None:
+        row = conn.execute(
+            "SELECT version, candidate_id FROM applications WHERE id = ?",
+            (application_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        candidate = conn.execute(
+            "SELECT version FROM candidate_profile WHERE id = ?",
+            (row["candidate_id"],),
+        ).fetchone()
+        return int(row["version"]), (int(candidate["version"]) if candidate else None)
+
     def _rules(self, job: Job) -> ImmigrationRules:
         market = job.country_code
         if market is None:

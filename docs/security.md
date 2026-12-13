@@ -133,3 +133,20 @@ OpenApply, Gmail, employer-account or document-generator implementation yet.
 - Document changes bump application version and invalidate prior human
   approval.
 - PDF rendering is ASCII-safe; DOCX preserves Unicode.
+
+## Milestone 5 transaction and approval controls
+
+- Human authorization permission/audit writes are one SQLite transaction.
+- Submission confirmation/status/audit writes are one transaction.
+- Repositories participate in an existing connection instead of committing
+  independently.
+- `BEGIN IMMEDIATE` serializes competing writers; busy timeout is 5 seconds.
+- Rollback tests cover failures between permission and audit, and between
+  submission status and audit.
+- Concurrent authorization and duplicate confirmation tests verify one
+  consistent persisted outcome.
+- A different human actor cannot overwrite an existing approval for the same
+  fingerprint.
+- The caller-supplied human source/actor is development-only and is not
+  authentication. See `docs/human-approval-boundary.md`.
+- The workflow orchestrator never authorizes or submits an application.

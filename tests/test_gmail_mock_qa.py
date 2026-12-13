@@ -82,7 +82,7 @@ class GmailMockQATests(unittest.TestCase):
         self.assertEqual(count, 3)
         self.assertEqual(categories, {"confirmation", "interview", "rejection"})
 
-    @unittest.skip("Real Gmail OAuth and Email API integration are not implemented (Milestone 5).")
+    @unittest.skip("Real Gmail OAuth and Email API integration are not implemented; deferred beyond Milestone 5.")
     def test_live_gmail_oauth_is_not_enabled(self) -> None:
         raise AssertionError("Do not connect a real Gmail account in the QA suite.")
 

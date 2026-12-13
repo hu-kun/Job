@@ -3,7 +3,7 @@
 A local-first, Python-owned job application automation system for **China,
 Singapore, the United States, Canada, and the Netherlands**.
 
-Milestones 1–4 implement:
+Milestones 1–5 implement:
 
 - project configuration and documentation
 - SQLite schema, migrations, and repositories
@@ -150,6 +150,16 @@ documents, and rejects unsupported claims. Changing candidate evidence
 invalidates document validation; changing a document bumps the application
 version and invalidates prior human approval. The test-only
 `SyntheticDocumentGenerator` remains separate.
+
+Milestone 5 adds:
+- atomic SQLite transactions for human authorization permission + audit
+- atomic submission confirmation + audit
+- concurrent authorization/confirmation safety and rollback tests
+- a production-shaped `WorkflowOrchestrator` connecting discovery, ingestion,
+  candidate validation, eligibility, scoring/ranking, application creation,
+  document generation/validation and submission-policy evaluation
+- dry-run orchestration without application/document/permission writes
+- a documented development-only human approval boundary
 
 ### Immigration
 
@@ -355,11 +365,15 @@ browser submissions.
   fonts are later enhancements.
 - No LLM-generated claim text is used in production generation; DeepSeek
   remains available for future non-claim wording with claim-level validation.
+- Human approval is development-only: the source/actor fields are
+  caller-supplied and not an authentication boundary. See
+  `docs/human-approval-boundary.md`.
 - No Gmail OAuth.
 - No employer account registration.
 - No Playwright automation.
 - No dashboard.
-- No actual workflow scheduler; only the state-transition map.
+- The workflow orchestrator is implemented and tested locally; there is no
+  persistent scheduler or browser submission executor.
 - Immigration rules are placeholders and intentionally force review for
   sponsorship/permit cases.
 - Daily, per-employer, cooldown, and spacing limits are conservative
@@ -369,5 +383,5 @@ browser submissions.
 
 ## Next milestone
 
-Milestone 5: Gmail OAuth/read-only integration, employer account management,
-and browser automation. No Milestone 5 work has started.
+Milestone 6: Gmail OAuth/read-only integration, employer account management,
+and browser automation. No Milestone 6 work has started.

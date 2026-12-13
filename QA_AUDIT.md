@@ -2,12 +2,97 @@
 
 **Audit date:** 2026-12-13  
 **Repository:** `/Users/kunhu/Projects/job-application-agent`  
-**Audited commit:** `684b8bc` (Milestone 2) plus the QA changes in this working tree  
-**Scope:** Current implementation only. Planned features were not assumed to exist.
+**Current scope:** Milestone 5 implementation (transaction integrity, workflow orchestration, development-only approval boundary).
+**Historical baseline:** Original audit began at commit `684b8bc` (Milestone 2). Historical sections are preserved and labeled.
 
 ---
 
-## Current acceptance result (2026-12-13)
+## Milestone 5 final result (current)
+
+Milestone 5 added transaction integrity, a production-shaped workflow
+orchestrator, and the development-only human approval boundary.
+
+```text
+Ran 328 tests in 6.285s
+OK (skipped=3)
+```
+
+| Metric | Result |
+|---|---:|
+| Discovered | 328 |
+| Defined test methods | 328 |
+| Passed | 325 |
+| Failed | 0 |
+| Errors | 0 |
+| Skipped | 3 |
+| Statement coverage | **89.69%** (4,151 / 4,628) |
+| Branch coverage | **74.36%** (986 / 1,326) |
+| Combined coverage | **86.28%** |
+
+### Test-count change from the pre-Milestone-5 baseline
+
+The baseline was 302 discovered / 299 passed / 3 skipped.
+
+- 7 transaction-integrity tests added.
+- 19 workflow-orchestrator tests added.
+- Final: **328 discovered / 325 passed / 3 skipped / 0 failed / 0 errors**.
+
+No existing test was removed, weakened, or skipped. The same three external
+integration tests remain skipped for the same reasons.
+
+### Milestone 5 module coverage
+
+| Module | Statement | Branch | Combined |
+|---|---:|---:|---:|
+| `agents/orchestrator.py` | 90.48% | 82.26% | 88.85% |
+| `applications/submission_service.py` | 87.19% | 68.89% | 82.23% |
+| `database/repositories.py` | 96.21% | 86.84% | 94.61% |
+| `database/connection.py` | 100.00% | 50.00% | 97.37% |
+| `candidate/validation.py` | 92.21% | 88.33% | 90.88% |
+| `documents/generation.py` | 94.94% | 66.00% | 87.98% |
+| `documents/render.py` | 100.00% | 100.00% | 100.00% |
+
+### Implementation classification
+
+| Category | Items |
+|---|---|
+| 1. Implemented and unit-tested | Candidate fact/evidence validation; document claim validation; DOCX/PDF rendering; transaction rollback/concurrency primitives; workflow result models |
+| 2. Integrated and tested | `WorkflowOrchestrator`; discovery ingestion; eligibility/scoring/ranking; application creation; production resume/cover-letter generation; document validation; submission-policy evaluation; atomic authorization/confirmation |
+| 3. Mocked integration only | OpenApply MCP stdio client; direct discovery adapters; DeepSeek client; Gmail interface/mock |
+| 4. Live integration tested | **None in the default suite.** Opt-in live OpenApply and Gmail tests are skipped unless explicitly configured. |
+| 5. Not implemented | Playwright/browser submission; real application submission; Gmail OAuth/real email ingestion; employer registration/login; dashboard; persistent scheduler; application-answer generation; production authentication boundary |
+| 6. Implemented but not production-ready | Human approval boundary (caller-supplied source/actor is development-only); PDF Unicode/CJK layout; live discovery adapters; DeepSeek live integration; candidate validation review UI/persistence |
+
+### Milestone 5 verification notes
+
+- Human authorization permission and audit writes are one `BEGIN IMMEDIATE`
+  SQLite transaction.
+- Successful submission confirmation, status/event and audit writes are one
+  transaction.
+- Repository methods accept an existing connection and do not commit
+  independently.
+- Rollback tests verify no partial permission, status or audit write remains.
+- Concurrent authorization creates one approval and one audit event.
+- Concurrent confirmation creates one `SUBMITTED` transition and one audit
+  event.
+- The orchestrator invokes `DocumentGenerationService`; it is not only tested
+  in isolation.
+- The orchestrator never calls `authorize`, `begin_submission`, or
+  `record_submission_outcome`, never contacts an employer, and never submits.
+- Dry-run leaves application, document and permission tables empty while still
+  generating and validating local documents.
+- The monthly maximum remains 300.
+- The human approval boundary remains explicitly development-only; no fake
+  authentication, hard-coded credentials, or boolean approval flag was added.
+
+---
+
+## Pre-Milestone-5 baseline (preserved)
+
+This section records the authoritative baseline before Milestone 5. It is
+historical and is superseded by the Milestone 5 final result above.
+
+## Pre-Milestone-5 acceptance result (2026-12-13)
 
 **Milestone 4 acceptance audit:** independently re-run from the repository.
 
@@ -80,11 +165,11 @@ Defects found and fixed during acceptance:
    implemented. The skip now explains that the mocked suite does not start a
    real MCP process.
 
-Remaining acceptance findings:
+Remaining acceptance findings at this pre-Milestone-5 checkpoint:
 
-- No production orchestrator currently calls `DocumentGenerationService`; the
-  service exists as the production module and is exercised by tests. Wiring it
-  into the application workflow remains future orchestration work.
+- **Superseded in Milestone 5:** no production orchestrator called
+  `DocumentGenerationService` at this point. `WorkflowOrchestrator` now invokes
+  it in the current implementation.
 - PDF is ASCII-safe: Unicode is preserved in DOCX but non-ASCII PDF characters
   become `?`. Rich PDF layout and CJK fonts remain outstanding.
 - Candidate validation reports are generated on demand; no dedicated persisted
@@ -96,7 +181,7 @@ Remaining acceptance findings:
 ### Exact skipped tests
 
 1. `test_live_gmail_oauth_is_not_enabled` —
-   `Real Gmail OAuth and Email API integration are not implemented (Milestone 5).`
+   `Real Gmail OAuth and Email API integration are not implemented; deferred beyond Milestone 5.`
 2. `test_real_openapply_mcp_is_not_started` —
    `Real OpenApply MCP process is not started in the mocked suite; use the opt-in live test.`
 3. `test_read_only_handshake_and_stats` —
@@ -205,21 +290,20 @@ OK (skipped=3)
 | D5 browser/CAPTCHA/login handoff missing | **Not fixed** | Outcome mapping exists; no Playwright implementation |
 | D6 unprotected SUBMITTED status | **Fixed** | Repository guards, confirmation evidence and service path enforced |
 | D7 OpenApply missing | **Partially fixed** | Read-only MCP client and discovery adapter implemented; application submission not included |
-| D8 Gmail missing | **Not fixed** | Milestone 5 |
+| D8 Gmail missing | **Not fixed** | Deferred beyond Milestone 5 |
 | D9 scheduler/retry missing | **Not fixed** | Authorization recovery tested, but no persistent worker |
 | D10 discovery adapters missing | **Partially fixed** | Direct adapters implemented with mock tests; live validation pending |
-| D11–D16 | **Partially fixed** | Candidate validation implemented; dedupe review UX, logging, permission history, encryption and live transport tests remain |
+| D11–D16 | **Partially fixed** | Candidate validation and permission conflict handling implemented; dedupe review UX, logging, encryption and live transport tests remain |
 | D17–D21 | **Not fixed** | Status naming, Stage A AI cost, optional idempotency, country-code aliases, demo-only CLI |
 
 ### Remaining high-priority risks
 
-- `SubmissionService.authorize` trusts the caller-supplied human source string.
-  It rejects AI/system labels, but it cannot cryptographically prove a human
-  made the call. A human-facing UI/CLI approval boundary is still required.
-- Authorization audit and permission rows are written in separate transactions.
-  A crash between them can leave an audit event without a permission row or a
-  permission row without its audit event. Submission confirmation and its audit
-  event have the same boundary. Transaction orchestration remains a P1 item.
+- `SubmissionService.authorize` still trusts the caller-supplied human source
+  and actor strings. This is documented as a development-only boundary, not a
+  production authentication mechanism.
+- Authorization and submission confirmation are now atomic transactions with
+  rollback and concurrency tests. The remaining gap is authenticated local
+  human identity, not transaction integrity.
 - No production browser executor; the service can authorize but cannot perform
   a real submission.
 - No application-answer generation; resume/cover-letter generation is implemented.
@@ -301,8 +385,9 @@ OK (skipped=4)
 The fourth skipped test is the opt-in live OpenApply handshake; it requires an
 explicit MCP path and isolated `OPENAPPLY_HOME`.
 
-### Remaining defects after Milestone 3
+### Remaining defects after Milestone 3 (historical snapshot)
 
+- **Historical note:** candidate validation (D11) was remediated in Milestone 4A.
 - D1 remains partially fixed: no Playwright/browser submission executor.
 - D5 remains: CAPTCHA/login outcome mapping exists, no browser handoff.
 - D8 Gmail remains unimplemented.
@@ -455,21 +540,23 @@ Coverage: **86%**.
 | Ranking | `src/job_agent/evaluation/ranking.py` | Added during QA |
 | Evaluation service | `src/job_agent/evaluation/service.py` | Implemented |
 | Application state machine | `src/job_agent/applications/state_machine.py` | Implemented |
-| Submission service | `src/job_agent/applications/submission_service.py` | Implemented (P0 remediation) |
+| Submission service | `src/job_agent/applications/submission_service.py` | Implemented; atomic authorization/confirmation (Milestone 5) |
 | Submission outcome mapping | `src/job_agent/applications/outcomes.py` | Implemented; browser engine still missing |
 | Human authorization migration | `src/job_agent/database/migrations/002_submission_authorization.sql` | Implemented (P0 remediation) |
 | Document claim validation | `src/job_agent/documents/validation.py` | Implemented |
 | Production document generation | `src/job_agent/documents/generation.py`, `render.py` | Implemented: resumes, cover letters, DOCX/PDF, versioning |
+| Workflow orchestration | `src/job_agent/agents/orchestrator.py` | Implemented: discovery → validation → scoring → documents → policy, dry-run and persisted |
+| Transaction integrity | `src/job_agent/database/connection.py`, repositories, SubmissionService | Implemented: immediate transactions, rollback and concurrency tests |
 | CLI | `src/job_agent/main.py` | Implemented for config, init, seed, demo, dedupe, DeepSeek check |
 | Synthetic fixtures | `data/candidate/*`, `data/jobs/*` | Implemented |
 | QA fixtures | `tests/fixtures/qa_discovery_jobs.json` | Added during QA |
-| Tests | `tests/` | 48 test files, 302 tests |
+| Tests | `tests/` | 50 test files, 328 tests |
 
 ### 1.2 Partially implemented modules
 
 | Area | Current state | Gap |
 |---|---|---|
-| Candidate validation | Completeness and verification-status checks only | No email-format, date-order, duplicate-ID, or evidence-quality validation |
+| Candidate validation | Implemented in `candidate/validation.py` | Persisted review UI/report table not implemented |
 | Discovery | `discovery/adapters/*`, `discovery/ingestion.py` | Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday discovery, career-page JSON-LD, Chinese/LinkedIn import adapters implemented; live validation pending |
 | Documents | Production generator and claim validator implemented | Advanced PDF layout/CJK fonts and application-answer generation remain |
 | Gmail | Read-only interface and `emails` table only | No OAuth, Gmail API client, message ingestion, or status update service |
@@ -478,7 +565,7 @@ Coverage: **86%**.
 | Employer accounts | Interface plus schema only | No account lookup, registration, credential-reference workflow, or handoff |
 | Scheduler/retry | Idempotency primitives only | No persistent worker, retry policy, cooldown scheduler, or restart recovery |
 | Dashboard | Placeholder package only | No UI/API |
-| Workflow agents | Placeholder package only | No orchestrator that binds discovery → evaluation → documents → policy → application |
+| Workflow agents | `agents/orchestrator.py` implemented | No persistent scheduler, dashboard, approval UI, or browser executor |
 | Submission execution | Policy decision only | No service that turns an allowed decision into a browser submission |
 
 ### 1.3 Missing modules
@@ -490,14 +577,16 @@ Coverage: **86%**.
 - Playwright browser automation and employer account manager.
 - Application-answer generation beyond verified form answers.
 - Persistent workflow scheduler, retry engine, and restart recovery.
-- Dashboard.
+- Dashboard and production human-approval authentication.
+- Playwright/browser submission execution and employer account management.
+- Gmail OAuth and live email ingestion.
 - Live integration tests requiring opt-in credentials.
 
 ### 1.4 Existing tests
 
-48 test files, including the retained pre-QA tests and the QA, Milestone 3
-adapter/MCP, and Milestone 4 candidate/document/acceptance test files. Key
-additions include:
+50 test files, including the retained pre-QA tests and the QA, Milestone 3
+adapter/MCP, Milestone 4 candidate/document/acceptance, and Milestone 5
+transaction/orchestration test files. Key additions include:
 
 - QA core: `test_candidate_profile_qa.py`, `test_immigration_qa.py`,
   `test_submission_authorization_qa.py`, `test_submission_service_qa.py`,
@@ -510,6 +599,8 @@ additions include:
   discovery ingestion, multi-adapter E2E, opt-in live OpenApply
 - Milestone 4: `test_candidate_validation_4a.py`,
   `test_document_generation_4b.py`, `test_m4_acceptance_audit.py`
+- Milestone 5: `test_transaction_integrity_m5.py`,
+  `test_workflow_orchestrator_m5.py`
 
 ### 1.5 External dependencies
 
@@ -534,28 +625,30 @@ What the repository can actually do today:
 
 ```text
 config loading
-    -> synthetic fixtures / test-only discovery
+    -> injected discovery sources / normalized jobs
     -> job normalization
-    -> duplicate detection
-    -> SQLite persistence
+    -> duplicate detection and ingestion
+    -> SQLite jobs
+    -> candidate fact/completeness validation
     -> Stage A eligibility
     -> deterministic fake or DeepSeek scoring
     -> ranking
-    -> test-only synthetic document generation
+    -> production resume/cover-letter generation
+    -> factual claim validation
+    -> application row + versioned document rows
     -> submission policy evaluation
-    -> application row + document/answer rows
     -> state transitions
+    -> explicit human authorization (development-only boundary)
+    -> controlled submission confirmation path (no browser executor)
 ```
 
-What it cannot do today:
+What it still cannot do:
 
-- Discover from a real source.
-- Generate real resume/cover-letter documents.
-- Validate factual claims in generated documents.
+- Execute a real browser submission.
 - Register or log into employer accounts.
-- Fill or submit a real application.
-- Read Gmail.
-- Run as a persistent worker.
+- Read Gmail or send email.
+- Authenticate a human approver with a production trust root.
+- Run as a persistent scheduler.
 - Show a dashboard.
 
 ### 1.7 Existing security controls
@@ -604,7 +697,9 @@ What it cannot do today:
 | Python services + SQLite | `test_application_limits_qa.py`, `test_repositories.py`, `test_end_to_end_simulation.py` |
 | Discovery + normalization | `test_qa_fixture_normalization.py`, `test_end_to_end_simulation.py` |
 | Scoring + eligibility | `test_deepseek_sqlite_integration_qa.py`, `test_evaluation_service.py` |
-| Candidate profile + resume generation | `test_end_to_end_simulation.py` uses a **test-only** `SyntheticDocumentGenerator`; production generator is missing |
+| Candidate profile + production resume/cover-letter generation | `test_document_generation_4b.py`, `test_workflow_orchestrator_m5.py` use `DocumentGenerationService` |
+| Full workflow orchestration + SQLite | `test_workflow_orchestrator_m5.py` |
+| Atomic authorization and confirmation | `test_transaction_integrity_m5.py` |
 | Application preparation + tracking | `test_end_to_end_simulation.py` |
 | Gmail mocked | `test_gmail_mock_qa.py` |
 | DeepSeek mocked | `test_deepseek.py`, `test_deepseek_sqlite_integration_qa.py` |
@@ -612,7 +707,13 @@ What it cannot do today:
 
 ### 2.3 End-to-end simulation
 
-`tests/test_end_to_end_simulation.py` covers:
+`tests/test_end_to_end_simulation.py` is the legacy test-only simulation. It
+still uses `SyntheticDocumentGenerator` and is retained for compatibility.
+`tests/test_workflow_orchestrator_m5.py` is the current production-shaped
+workflow integration test and uses `DocumentGenerationService`,
+`SubmissionService`, real SQLite repositories and real DOCX/PDF output.
+
+The legacy simulation covers:
 
 1. Discovering synthetic raw jobs.
 2. Normalizing them.
@@ -620,7 +721,7 @@ What it cannot do today:
 4. Evaluating eligibility.
 5. Scoring with a deterministic fake evaluator.
 6. Ranking and selecting suitable jobs.
-7. Generating test-only application materials.
+7. Generating test-only application materials (legacy fixture only).
 8. Validating answers through the policy.
 9. Creating application/document/answer records.
 10. Tracking status through `APPLYING` → `REVIEW_REQUIRED`.
@@ -662,24 +763,24 @@ cd /Users/kunhu/Projects/job-application-agent
 Result:
 
 ```text
-Ran 302 tests in 4.629s
+Ran 328 tests in 6.285s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total tests | 302 |
-| Passed | 299 |
+| Total tests | 328 |
+| Passed | 325 |
 | Failed | 0 |
 | Skipped | 3 |
 | Errors | 0 |
-| Statement coverage | **89.36%** |
-| Branch coverage | **73.74%** |
-| Combined coverage | **85.88%** |
+| Statement coverage | **89.69%** |
+| Branch coverage | **74.36%** |
+| Combined coverage | **86.28%** |
 
 Skipped tests:
 
-1. `test_live_gmail_oauth_is_not_enabled` — no real Gmail integration or credentials (Milestone 5).
+1. `test_live_gmail_oauth_is_not_enabled` — no real Gmail integration or credentials; deferred beyond Milestone 5.
 2. `test_real_openapply_mcp_is_not_started` — the mocked suite does not start a real OpenApply MCP process; use the opt-in live test.
 3. `test_read_only_handshake_and_stats` — opt-in live OpenApply smoke test not configured.
 
@@ -689,11 +790,21 @@ Coverage command:
 ./scripts/run_tests_with_coverage.sh
 ```
 
-Coverage is reduced by intentionally empty interface files and placeholder packages. The implemented core (models, repositories, eligibility, policy, normalization, dedupe, scoring, ranking, CLI) is roughly 73–100% covered.
+Coverage is reduced by intentionally empty interface files and placeholder
+packages. Current totals are statement 89.69%, branch 74.36%, combined 86.28%.
+The Milestone 5 orchestrator is 90.48% statement / 82.26% branch.
 
 ---
 
-## 4. Critical defects and security concerns
+## 4. Historical defects from the original audit
+
+**Historical section — preserved for traceability.** The statuses below were
+recorded before the P0, Milestone 3, Milestone 4 and Milestone 5 remediations.
+Use the current classification and implementation inventory above for present
+status. Where a defect has been remediated, the original finding is retained
+unchanged and the remediation is linked in the P0 status table or milestone
+sections.
+
 
 > Historical findings from the first audit. See the **P0 remediation update**
 > at the top for current status.
@@ -709,7 +820,7 @@ There is no OpenApply MCP client, no Playwright browser engine, and no submissio
 **D3. Explicit authorization is a boolean, not a verified human approval record.**
 `SubmissionPermissionRepository` exists, but the policy does not consume a stored permission record or approval token. In selective mode, any caller that sets `explicit_authorization=True` can authorize automatic submission.
 
-**D4. No document generation or factual claim validation.**
+**D4. [Historical — remediated in Milestone 4] No document generation or factual claim validation.**
 The policy only checks `DocumentRecord.validation_status`. There is no production generator and no validator that rejects unsupported resume claims. A caller could mark a document `PASSED` without validating it.
 
 ### High
@@ -734,7 +845,7 @@ No real Greenhouse, Lever, Ashby, Workday, career-page, LinkedIn-assisted, or Ch
 
 ### Medium
 
-**D11. Candidate validation is incomplete.**
+**D11. [Historical — remediated in Milestone 4A] Candidate validation is incomplete.**
 `CandidateKnowledgeBase.completeness_for_market` checks presence/verification, but not email format, date ordering, duplicate IDs, overlapping employment, or evidence quality.
 
 **D12. Deduplication may merge distinct roles.**
@@ -743,7 +854,7 @@ The unique employer/title/location key can merge different teams or locations wi
 **D13. No production logging/redaction.**
 There is no persistent application log with redaction. DeepSeek HTTP error bodies are retained in error messages; they may contain provider-side data. Tests only verify that API keys are not echoed.
 
-**D14. Submission permissions can be overwritten.**
+**D14. [Historical — partially remediated in Milestone 5] Submission permissions can be overwritten.**
 `SubmissionPermissionRepository.record` upserts by application/policy version. An earlier decision can be replaced without a separate audit entry.
 
 **D15. No encryption-at-rest or retention policy.**
@@ -764,21 +875,29 @@ The SQLite database and generated documents rely on OS disk encryption. No autom
 
 ## 5. Missing functionality
 
-1. OpenApply MCP stdio client and tool wiring.
-2. Playwright browser automation, form inspection, fill, screenshot, confirmation detection.
-3. Employer account registration/login and human handoff.
-4. Gmail OAuth/read-only ingestion/classification.
-5. Resume, cover-letter, DOCX/PDF generation.
-6. Factual claim validator against the candidate knowledge base.
-7. Persistent scheduler, retry policy, restart recovery.
-8. Concrete discovery adapters for all target markets/platforms.
-9. Dashboard.
-10. Production orchestration service that binds all components and computes policy inputs from SQLite.
-11. Opt-in live integration tests for DeepSeek, OpenApply, Gmail, and Playwright.
+**Current status is classified in the Milestone 5 final section above.** This
+list preserves the original audit's missing-functionality items and marks what
+has since been implemented.
+
+1. OpenApply MCP stdio client and tool wiring — **implemented read-only**.
+2. Playwright browser automation, form inspection, fill, screenshot, confirmation detection — **not implemented**.
+3. Employer account registration/login and human handoff — **not implemented**.
+4. Gmail OAuth/read-only ingestion/classification — **not implemented**.
+5. Resume, cover-letter, DOCX/PDF generation — **implemented** (Milestone 4B).
+6. Factual claim validator against the candidate knowledge base — **implemented** (Milestone 4B).
+7. Persistent scheduler, retry policy, restart recovery — **not implemented** (transaction rollback/recovery tests only).
+8. Concrete discovery adapters for all target markets/platforms — **implemented with mocked tests; live validation pending**.
+9. Dashboard — **not implemented**.
+10. Production orchestration service that binds all components and computes policy inputs from SQLite — **implemented** (Milestone 5).
+11. Opt-in live integration tests for DeepSeek, OpenApply, Gmail, and Playwright — **not run**.
 
 ---
 
-## 6. Recommended fixes, prioritized
+## 6. Historical recommended fixes, prioritized
+
+**Historical recommendations from the original audit.** Current status is in
+the Milestone 5 final classification above. Items 1–4, 6, 9 and 11 were
+implemented in later milestones; the remaining items are still open.
 
 ### P0 — before any selective autonomy
 
@@ -809,7 +928,7 @@ The SQLite database and generated documents rely on OS disk encryption. No autom
 16. Add `NEEDS_HUMAN` status or document that `REVIEW_REQUIRED` is the handoff state.
 17. Validate review categories against configuration at runtime.
 18. Broaden explicit country-code normalization.
-19. Add a production CLI `run` command once the orchestrator exists.
+19. Add a production CLI `run` command for the orchestrator (the service exists; the CLI command does not).
 
 ---
 
@@ -842,7 +961,7 @@ External-service strategy:
 - OpenApply: `MockOpenApplyClient`.
 - Gmail: `MockGmailClient` with read-only methods only.
 - Browser: `CaptchaBrowser` and `FailingBrowser` contract fakes.
-- Documents: `SyntheticDocumentGenerator` is explicitly test-only; production generator remains missing.
+- Documents: `DocumentGenerationService` is the production generator and is exercised by Milestone 4B and Milestone 5 tests. `SyntheticDocumentGenerator` is retained only for legacy test fixtures.
 
 ---
 
@@ -870,7 +989,7 @@ PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_deepseek_sqlite_integra
 Expected result:
 
 ```text
-Ran 302 tests in ~4.8s
+Ran 328 tests in ~6.3s
 OK (skipped=3)
 ```
 

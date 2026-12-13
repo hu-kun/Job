@@ -268,3 +268,27 @@ Milestone 1 defines the state machine and idempotency keys. Later milestones add
 the persistent scheduler, retry policy, and restart recovery. Duplicate
 application protection and monthly counters are already represented in the
 schema and policy inputs.
+
+## Workflow orchestration (Milestone 5)
+
+`agents/orchestrator.py` provides `WorkflowOrchestrator`, a local
+production-shaped service that wires existing components:
+
+1. discovery sources → `DiscoveryIngestionService`
+2. normalization/deduplication → persisted SQLite jobs
+3. candidate fact validation → `CandidateKnowledgeBase`
+4. Stage A eligibility + Stage B scoring → `JobEvaluationService`
+5. ranking → `rank_scores`
+6. application creation/tracking → `ApplicationRepository`
+7. resume/cover-letter generation → `DocumentGenerationService`
+8. factual validation → `DocumentValidationService` via generation
+9. policy evaluation → `SubmissionService.evaluate`
+
+Dry-run mode generates and validates documents locally without application,
+document or permission rows. Normal mode persists applications and versioned
+documents. The orchestrator never calls `authorize`, `begin_submission`, or
+`record_submission_outcome`; human approval and submission remain separate.
+
+Authorization and successful submission confirmation are atomic transactions.
+See `docs/human-approval-boundary.md` for the development-only status of the
+current human approval boundary.
