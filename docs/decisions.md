@@ -112,3 +112,44 @@ metrics, and dates are fabricated.
 **Why:** Development must not expose production OpenApply data or real PII.
 
 **Trade-off:** Real-world parser and data-quality issues are not exercised yet.
+
+## ADR-012: Normalize at the discovery boundary
+
+**Decision:** Source-specific records are converted to `Job` by
+`discovery/normalization.py`; missing values remain `None`/unknown.
+
+**Why:** Every downstream component should see one schema. Silent defaults
+would create false facts, especially for country and salary.
+
+**Trade-off:** Some jobs require human review until country/salary is known.
+
+## ADR-013: Python computes the weighted AI score
+
+**Decision:** DeepSeek returns six subscores and an explanation. Python applies
+the fixed weights and computes the final score.
+
+**Why:** Prompt drift or model changes cannot alter the configured weighting.
+
+**Trade-off:** The model's own overall score, if any, is ignored.
+
+## ADR-014: DeepSeek is disabled by default and tested with a fake transport
+
+**Decision:** The client requires `deepseek.enabled: true` and an API key. Unit
+tests use an injected fake transport, so the suite makes no network calls.
+
+**Why:** Prevent accidental spend/data transfer and make tests deterministic.
+
+**Trade-off:** There is no live API smoke test in Milestone 2; that requires a
+separate opt-in test with a real key.
+
+## ADR-015: Scoring prompts minimize PII
+
+**Decision:** Candidate context for AI scoring includes only verified,
+job-relevant facts. Contact details, current location, immigration records, EEO
+data, and unverified claims are excluded.
+
+**Why:** The evaluator does not need sensitive data, and minimizing it reduces
+cross-border/privacy risk.
+
+**Trade-off:** Some questions that need personal context must be answered by a
+human or by a later, separately governed prompt path.

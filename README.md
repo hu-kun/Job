@@ -1,9 +1,9 @@
-# Job Agent — Milestone 1
+# Job Agent — Milestone 2
 
 A local-first, Python-owned job application automation system for **China,
 Singapore, the United States, Canada, and the Netherlands**.
 
-Milestone 1 implements the foundation only:
+Milestones 1–2 implement:
 
 - project configuration and documentation
 - SQLite schema, migrations, and repositories
@@ -11,11 +11,16 @@ Milestone 1 implements the foundation only:
 - country-specific immigration schema and deterministic assessment
 - Stage A hard-eligibility engine
 - deterministic submission-policy engine
+- job normalization, market inference, and salary parsing
+- job deduplication by URL, source identifier, and employer/title/location
+- DeepSeek API client with injectable transport
+- weighted AI job-fit scoring with explanations and persistence
 - synthetic candidate, job, and score fixtures
 - unit tests
 
-It does **not** call DeepSeek, connect to OpenApply, use Playwright, access
-Gmail, create employer accounts, or submit real applications.
+It does **not** connect to OpenApply, use Playwright, access Gmail, create
+employer accounts, or submit real applications. The DeepSeek client is
+implemented but disabled by default and requires an explicit API key.
 
 ## Safety boundaries
 
@@ -48,6 +53,12 @@ PYTHONPATH=src .venv/bin/python -m job_agent seed-synthetic
 
 # Run deterministic Stage A + submission-policy demo
 PYTHONPATH=src .venv/bin/python -m job_agent demo
+
+# Run normalization/deduplication demo
+PYTHONPATH=src .venv/bin/python -m job_agent dedupe-demo
+
+# Check DeepSeek configuration without network calls
+PYTHONPATH=src .venv/bin/python -m job_agent deepseek-check
 
 # Run tests
 PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
@@ -107,7 +118,7 @@ Detailed design: [docs/architecture.md](docs/architecture.md).
 Decisions and trade-offs: [docs/decisions.md](docs/decisions.md).
 Security and privacy: [docs/security.md](docs/security.md).
 
-## Implemented in Milestone 1
+## Implemented in Milestones 1–2
 
 ### Candidate knowledge base
 
@@ -142,6 +153,56 @@ Stage A is deterministic and checks:
 - listed qualifications against verified facts
 
 Each check returns `pass`, `fail`, or `review`.
+
+### Job normalization and deduplication
+
+Milestone 2 adds a source-agnostic normalizer:
+
+- field aliases for employer, title, description, location, URL, salary
+- market inference for CN/SG/US/CA/NL from location aliases
+- salary parsing for CNY/RMB, SGD, USD, CAD, EUR, GBP, HKD, AUD, CHF
+- monthly/annual period detection
+- canonical URL normalization (tracking parameters removed)
+- employment type, work arrangement, and seniority inference
+
+Deduplication merges records matching any of:
+
+- canonical application URL
+- source + source job identifier
+- normalized employer + title + location
+
+The primary record keeps a stable ID and fills missing facts from duplicates.
+Direct ATS records and richer/open descriptions are preferred as primary.
+
+### DeepSeek evaluation
+
+`integrations/deepseek/client.py` provides:
+
+- injected transport (tests use a fake; no network in the suite)
+- API key only from the configured environment variable
+- `enabled: false` gate and a hard rejection of submission authorization
+- retry on 429/5xx
+- job-fit prompt with a fixed six-dimension rubric
+- deterministic weighted score computed in Python
+- response validation and JSON-fence handling
+
+Weights:
+
+- technical skills and experience: 30%
+- role responsibilities: 20%
+- seniority and career progression: 15%
+- compensation: 15%
+- location and working arrangement: 10%
+- industry and company fit: 10%
+
+Candidate context for the model is limited to verified, job-relevant facts.
+Contact details, current location, immigration records, EEO data, and
+unverified claims are excluded.
+
+`evaluation/service.py` runs Stage A first. A hard failure skips the AI call.
+A review result still gets an AI score for the human reviewer but is marked as
+not passing Stage A. Scores persist with model, prompt version, timestamp,
+subscores, explanation, and job-description snapshot.
 
 ### Submission policy
 
@@ -189,11 +250,12 @@ and content hash; large blobs are not stored in SQLite.
 Everything is fabricated. Emails end in `.test`, URLs use `.test` domains, and
 the candidate is fictional.
 
-## Milestone 1 limitations
+## Current limitations
 
-- No DeepSeek client implementation.
+- DeepSeek is implemented but disabled by default and has no live API test.
 - No OpenApply MCP client implementation.
-- No discovery/normalization implementation; job fixtures are loaded directly.
+- Concrete discovery adapters (Greenhouse/Lever/Ashby/Workday/career pages/
+  LinkedIn-assisted/Chinese platforms) are still interfaces only.
 - No document generation; fixtures only.
 - No Gmail OAuth.
 - No employer account registration.
@@ -205,9 +267,10 @@ the candidate is fictional.
 - Daily, per-employer, cooldown, and spacing limits are conservative
   placeholders pending user confirmation.
 - The earlier `openapply_orchestrator/` Phase 0 prototype is retained for
-  reference but is not part of the Milestone 1 production architecture.
+  reference but is not part of the production architecture.
 
 ## Next milestone
 
-Milestone 2: DeepSeek API client, job normalization/deduplication, evaluation,
-scoring explanations, and tests.
+Milestone 3: inspect OpenApply's actual MCP interface, implement the Python MCP
+client, connect discovery/application tracking, and test with synthetic data
+and non-submitting workflows.

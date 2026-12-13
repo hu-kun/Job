@@ -104,7 +104,24 @@ not in application logic. Placeholder rules produce `review_required` for
 sponsorship/permit uncertainty. The engine never asks an LLM for a legal
 conclusion.
 
-## 6. Stage A eligibility
+## 6. Normalization and deduplication
+
+Raw source records enter `discovery/normalization.py`, which:
+
+- maps source-specific field names to `Job`
+- infers the market from explicit country codes or location aliases
+- parses CNY/RMB, SGD, USD, CAD, EUR, GBP, HKD, AUD, CHF salaries
+- detects monthly/annual periods
+- canonicalizes URLs for deduplication
+- infers employment type, work arrangement, and seniority
+- leaves missing facts as `None`/unknown for downstream review
+
+`discovery/deduplication.py` groups jobs by canonical application URL,
+source + source job identifier, or normalized employer + title + location.
+The primary record keeps a stable ID; missing fields are filled from
+duplicates. Open/direct-ATS/richer records are preferred as primary.
+
+## 7. Stage A eligibility
 
 The engine returns one check per rule with `pass`, `fail`, or `review`.
 
@@ -115,11 +132,21 @@ salary below target, and known immigration ineligibility.
 Reviews include unknown country, unknown salary, unknown immigration,
 unmatched qualifications, and missing candidate facts.
 
-## 7. Stage B AI evaluation
+## 8. Stage B AI evaluation
 
-The AI score is an input to policy, not an authorization. The score model,
-prompt version, timestamp, explanation, subscores, and job-description snapshot
-are persisted in `job_scores`.
+`integrations/deepseek/client.py` calls DeepSeek with a fixed six-dimension
+rubric. Python validates the response and computes the weighted score, so the
+model cannot change the weights. Candidate context is limited to verified,
+job-relevant facts; contact details, current location, immigration records, EEO
+data, and unverified claims are excluded.
+
+Weights: technical skills 30%, role responsibilities 20%, seniority 15%,
+compensation 15%, location/arrangement 10%, industry/company 10%.
+
+The score is an input to policy, not an authorization. Model, prompt version,
+timestamp, explanation, subscores, and job-description snapshot persist in
+`job_scores`. `evaluation/service.py` runs Stage A first; a hard failure skips
+the AI call.
 
 Initial bands:
 
@@ -128,7 +155,7 @@ Initial bands:
 - 85–92: eligible for application preparation
 - 93–100: high priority
 
-## 8. Submission policy
+## 9. Submission policy
 
 Deterministic conditions:
 
@@ -152,14 +179,14 @@ not change; only configuration does.
 
 The AI model never approves its own submission.
 
-## 9. Audit
+## 10. Audit
 
 `audit_logs` is append-only. Triggers reject `UPDATE` and `DELETE`. Each record
 contains a hash chain, application/job IDs, candidate-profile version,
 document versions, answers, policy decision, timestamp, and confirmation
 evidence.
 
-## 10. Database conventions
+## 11. Database conventions
 
 - UUID-like text primary keys.
 - ISO-8601 UTC timestamps.
@@ -170,7 +197,7 @@ evidence.
 - Generated documents live on disk and are referenced by path + hash.
 - Repository protocols hide SQL from workflow components.
 
-## 11. Failure and recovery
+## 12. Failure and recovery
 
 Milestone 1 defines the state machine and idempotency keys. Later milestones add
 the persistent scheduler, retry policy, and restart recovery. Duplicate

@@ -40,6 +40,18 @@ class ConfigTests(unittest.TestCase):
         self.assertFalse(self.config.settings.browser.captcha_bypass)
         self.assertFalse(self.config.settings.deepseek.allow_submission_authorization)
 
+    def test_deepseek_configuration(self) -> None:
+        deepseek = self.config.settings.deepseek
+        self.assertFalse(deepseek.enabled)
+        self.assertEqual(deepseek.api_key_env, "DEEPSEEK_API_KEY")
+        self.assertGreater(deepseek.timeout_seconds, 0)
+        self.assertGreaterEqual(deepseek.max_retries, 0)
+        self.assertGreater(deepseek.max_job_description_chars, 0)
+
+    def test_market_location_aliases(self) -> None:
+        for market, market_config in self.config.markets.markets.items():
+            self.assertTrue(market_config.location_aliases, market)
+
     def test_dashboard_is_loopback_only(self) -> None:
         self.assertIn(self.config.settings.dashboard.host, {"127.0.0.1", "localhost"})
         self.assertFalse(self.config.settings.dashboard.public)

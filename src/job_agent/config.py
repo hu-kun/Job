@@ -52,6 +52,10 @@ class DeepSeekConfig:
     base_url: str
     model: str
     api_key_env: str
+    timeout_seconds: float
+    max_retries: int
+    temperature: float
+    max_job_description_chars: int
     allow_submission_authorization: bool
 
 
@@ -134,6 +138,7 @@ class MarketConfig:
     page_size: str
     timezone: str
     languages: tuple[str, ...]
+    location_aliases: tuple[str, ...]
     discovery_sources: tuple[str, ...]
     application_ats: tuple[str, ...]
     discovery_only_ats: tuple[str, ...]
@@ -284,6 +289,12 @@ def load_settings(project_root: Path, config_dir: Path | None = None) -> Setting
             base_url=str(_require(deepseek_raw, "base_url", "deepseek")),
             model=str(_require(deepseek_raw, "model", "deepseek")),
             api_key_env=str(_require(deepseek_raw, "api_key_env", "deepseek")),
+            timeout_seconds=float(_require(deepseek_raw, "timeout_seconds", "deepseek")),
+            max_retries=int(_require(deepseek_raw, "max_retries", "deepseek")),
+            temperature=float(_require(deepseek_raw, "temperature", "deepseek")),
+            max_job_description_chars=int(
+                _require(deepseek_raw, "max_job_description_chars", "deepseek")
+            ),
             allow_submission_authorization=bool(
                 _require(deepseek_raw, "allow_submission_authorization", "deepseek")
             ),
@@ -325,6 +336,12 @@ def load_settings(project_root: Path, config_dir: Path | None = None) -> Setting
 
     if settings.deepseek.allow_submission_authorization:
         raise ConfigError("DeepSeek must never authorize submissions")
+    if settings.deepseek.timeout_seconds <= 0:
+        raise ConfigError("deepseek.timeout_seconds must be positive")
+    if settings.deepseek.max_retries < 0:
+        raise ConfigError("deepseek.max_retries must be non-negative")
+    if settings.deepseek.max_job_description_chars <= 0:
+        raise ConfigError("deepseek.max_job_description_chars must be positive")
     if settings.browser.captcha_bypass:
         raise ConfigError("CAPTCHA bypass must remain disabled")
     if settings.gmail.auto_send_messages or settings.gmail.auto_delete_messages:
@@ -384,6 +401,9 @@ def load_markets(project_root: Path, config_dir: Path | None = None) -> MarketsC
             page_size=str(_require(value, "page_size", where)),
             timezone=str(_require(value, "timezone", where)),
             languages=_list_of_strings(_require(value, "languages", where), f"{where}.languages"),
+            location_aliases=_list_of_strings(
+                _require(value, "location_aliases", where), f"{where}.location_aliases"
+            ),
             discovery_sources=_list_of_strings(
                 _require(value, "discovery_sources", where), f"{where}.discovery_sources"
             ),
@@ -403,6 +423,8 @@ def load_markets(project_root: Path, config_dir: Path | None = None) -> MarketsC
             raise ConfigError(f"{where}.country_code must be {market.value}")
         if markets[market].salary_period_convention not in {"month", "year"}:
             raise ConfigError(f"{where}.salary_period_convention must be month or year")
+        if not markets[market].location_aliases:
+            raise ConfigError(f"{where}.location_aliases must not be empty")
         overlap = set(markets[market].application_ats) & set(markets[market].discovery_only_ats)
         if overlap:
             raise ConfigError(f"{where}: ATS cannot be both application and discovery-only: {sorted(overlap)}")

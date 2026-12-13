@@ -33,6 +33,10 @@ deepseek:
   base_url: https://api.deepseek.com
   model: deepseek-chat
   api_key_env: DEEPSEEK_API_KEY
+  timeout_seconds: 60
+  max_retries: 2
+  temperature: 0.0
+  max_job_description_chars: 12000
   # AI is an evaluator/writer, never the submission authorizer.
   allow_submission_authorization: false
 

@@ -19,6 +19,7 @@ markets:
     page_size: A4
     timezone: Asia/Shanghai
     languages: [zh-CN, en]
+    location_aliases: [china, cn, prc, beijing, shanghai, shenzhen, guangzhou, hangzhou]
     discovery_sources:
       - openapply
       - company_careers
@@ -49,6 +50,7 @@ markets:
     page_size: A4
     timezone: Asia/Singapore
     languages: [en, zh]
+    location_aliases: [singapore, sg, singapore sar]
     discovery_sources:
       - openapply
       - company_careers
@@ -76,6 +78,7 @@ markets:
     page_size: Letter
     timezone: America/New_York
     languages: [en]
+    location_aliases: [united states, usa, us, u.s., new york, san francisco, seattle, austin, boston]
     discovery_sources:
       - openapply
       - company_careers
@@ -101,6 +104,7 @@ markets:
     page_size: Letter
     timezone: America/Toronto
     languages: [en, fr]
+    location_aliases: [canada, toronto, vancouver, montreal, ontario, british columbia, quebec]
     discovery_sources:
       - openapply
       - company_careers
@@ -127,6 +131,7 @@ markets:
     page_size: A4
     timezone: Europe/Amsterdam
     languages: [nl, en]
+    location_aliases: [netherlands, nl, holland, amsterdam, rotterdam, utrecht, the hague]
     discovery_sources:
       - openapply
       - company_careers

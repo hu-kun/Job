@@ -55,3 +55,18 @@ saved answers should be excluded by default.
 This document is not legal advice. Immigration and data-protection rules for
 China, Singapore, the USA, Canada, and the Netherlands require qualified local
 review before production use.
+
+## DeepSeek scoring boundary (Milestone 2)
+
+- The client is disabled unless `deepseek.enabled: true`.
+- The API key is read from `DEEPSEEK_API_KEY`; it is never written to YAML,
+  SQLite, logs, prompts, or the repository.
+- The client rejects `allow_submission_authorization: true`.
+- Scoring prompts include only verified, job-relevant candidate facts.
+  Contact details, current location, immigration records, EEO data, and
+  unverified claims are excluded.
+- The prompt builder is in `evaluation/scoring.py`; tests assert that synthetic
+  email/phone values do not appear in the prompt.
+- DeepSeek cannot call tools, browsers, email, or submission APIs.
+- Unit tests use an injected fake transport and make no network requests.
+- The real API is not called in the Milestone 2 test suite.

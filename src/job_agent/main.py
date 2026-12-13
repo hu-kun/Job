@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import replace
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -16,6 +17,7 @@ from .database import (
     JobRepository,
     JobScoreRepository,
 )
+from .discovery import JobDeduplicator
 from .eligibility import EligibilityContext, EligibilityEngine, ImmigrationRules
 from .fixtures import load_candidate, load_job_scores, load_jobs
 from .models import (
@@ -238,6 +240,34 @@ def command_demo(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_dedupe_demo(args: argparse.Namespace) -> int:
+    config = load_project_config(_project_root(args.project_root))
+    jobs = load_jobs(config.settings.fixtures.jobs)
+    result = JobDeduplicator().deduplicate(jobs)
+    print(f"loaded: {len(jobs)}")
+    print(f"unique: {len(result.jobs)}")
+    print(f"duplicates: {result.duplicate_count}")
+    for group in result.groups:
+        print(
+            f"primary={group.primary_id} duplicates={','.join(group.duplicate_ids)} "
+            f"reasons={','.join(group.reasons)}"
+        )
+    return 0
+
+
+def command_deepseek_check(args: argparse.Namespace) -> int:
+    config = load_project_config(_project_root(args.project_root))
+    deepseek = config.settings.deepseek
+    key_present = bool(os.environ.get(deepseek.api_key_env, "").strip())
+    print(f"enabled: {deepseek.enabled}")
+    print(f"model: {deepseek.model}")
+    print(f"base_url: {deepseek.base_url}")
+    print(f"api_key_env: {deepseek.api_key_env}")
+    print(f"api_key_present: {key_present}")
+    print("submission_authorization: forbidden")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="job-agent", description="Local-first job application agent")
     parser.add_argument(
@@ -258,6 +288,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     demo = subparsers.add_parser("demo", help="Evaluate synthetic jobs with the deterministic engines")
     demo.set_defaults(func=command_demo)
+
+    dedupe = subparsers.add_parser("dedupe-demo", help="Normalize/deduplicate the synthetic job fixture")
+    dedupe.set_defaults(func=command_dedupe_demo)
+
+    deepseek = subparsers.add_parser("deepseek-check", help="Check DeepSeek configuration without network calls")
+    deepseek.set_defaults(func=command_deepseek_check)
     return parser
 
 
