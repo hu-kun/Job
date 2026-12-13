@@ -87,6 +87,12 @@ reference. AI may select, summarize, and rephrase verified achievements. It
 cannot create employers, titles, dates, skills, education, responsibilities, or
 metrics.
 
+`candidate/validation.py` derives explicit `CandidateFact` records containing
+fact ID, category, value, state (`VERIFIED`, `USER_PROVIDED_UNVERIFIED`,
+`UNKNOWN`, `CONFLICTED`), evidence IDs/source, timestamps and profile version.
+It validates dates, overlap, duplicates/conflicts and provenance without
+promoting unverified or unknown facts.
+
 ## 5. Immigration
 
 Country profiles exist for CN, SG, US, CA, NL. The fields distinguish:

@@ -180,8 +180,9 @@ class CandidateRepository:
                     """
                     INSERT INTO education (
                         id, candidate_id, institution, degree, discipline,
-                        start_date, end_date, location, verification_status, evidence
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        start_date, end_date, location, verification_status, evidence,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -194,6 +195,8 @@ class CandidateRepository:
                         item.location,
                         item.verification_status.value,
                         item.evidence,
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -202,8 +205,9 @@ class CandidateRepository:
                     """
                     INSERT INTO employment_history (
                         id, candidate_id, employer, title, location, start_date,
-                        end_date, is_current, summary, verification_status, evidence
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        end_date, is_current, summary, verification_status, evidence,
+                        allows_concurrent, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -217,6 +221,9 @@ class CandidateRepository:
                         item.summary,
                         item.verification_status.value,
                         item.evidence,
+                        int(item.allows_concurrent),
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -225,8 +232,9 @@ class CandidateRepository:
                     """
                     INSERT INTO achievements (
                         id, candidate_id, employment_id, title, description,
-                        metric_value, metric_unit, verification_status, evidence
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        metric_value, metric_unit, verification_status, evidence,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -238,6 +246,8 @@ class CandidateRepository:
                         item.metric_unit,
                         item.verification_status.value,
                         item.evidence,
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -245,8 +255,9 @@ class CandidateRepository:
                 conn.execute(
                     """
                     INSERT INTO candidate_skills (
-                        id, candidate_id, name, category, verification_status, evidence
-                    ) VALUES (?, ?, ?, ?, ?, ?)
+                        id, candidate_id, name, category, verification_status, evidence,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -255,6 +266,8 @@ class CandidateRepository:
                         item.category,
                         item.verification_status.value,
                         item.evidence,
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -263,8 +276,9 @@ class CandidateRepository:
                     """
                     INSERT INTO research_experience (
                         id, candidate_id, institution, role, topic, start_date,
-                        end_date, description, verification_status, evidence
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        end_date, description, verification_status, evidence,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -277,6 +291,8 @@ class CandidateRepository:
                         item.description,
                         item.verification_status.value,
                         item.evidence,
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -328,8 +344,8 @@ class CandidateRepository:
                         work_authorization_status, work_permit_eligibility,
                         requires_employer_sponsorship, existing_work_permit_type,
                         existing_work_permit_expiry, employer_sponsorship_available,
-                        verification_status, evidence, notes
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        verification_status, evidence, notes, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -347,6 +363,8 @@ class CandidateRepository:
                         item.verification_status.value,
                         item.evidence,
                         item.notes,
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -395,8 +413,8 @@ class CandidateRepository:
                     """
                     INSERT INTO verified_application_answers (
                         id, candidate_id, question_key, question_text, answer_text,
-                        category, verified, review_required, evidence
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        category, verified, review_required, evidence, created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         item.id,
@@ -408,6 +426,8 @@ class CandidateRepository:
                         int(item.verified),
                         int(item.review_required),
                         item.evidence,
+                        item.created_at,
+                        item.updated_at,
                     ),
                 )
 
@@ -441,6 +461,8 @@ class CandidateRepository:
                     location=item["location"],
                     verification_status=_verification(item["verification_status"]),
                     evidence=item["evidence"],
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM education WHERE candidate_id = ? ORDER BY start_date", (candidate_id,)
@@ -458,6 +480,9 @@ class CandidateRepository:
                     summary=item["summary"],
                     verification_status=_verification(item["verification_status"]),
                     evidence=item["evidence"],
+                    allows_concurrent=bool(item["allows_concurrent"]),
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM employment_history WHERE candidate_id = ? ORDER BY start_date", (candidate_id,)
@@ -473,6 +498,8 @@ class CandidateRepository:
                     metric_unit=item["metric_unit"],
                     verification_status=_verification(item["verification_status"]),
                     evidence=item["evidence"],
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM achievements WHERE candidate_id = ?", (candidate_id,)
@@ -485,6 +512,8 @@ class CandidateRepository:
                     category=item["category"],
                     verification_status=_verification(item["verification_status"]),
                     evidence=item["evidence"],
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM candidate_skills WHERE candidate_id = ? ORDER BY name", (candidate_id,)
@@ -501,6 +530,8 @@ class CandidateRepository:
                     description=item["description"],
                     verification_status=_verification(item["verification_status"]),
                     evidence=item["evidence"],
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM research_experience WHERE candidate_id = ?", (candidate_id,)
@@ -558,6 +589,8 @@ class CandidateRepository:
                     verification_status=_verification(item["verification_status"]),
                     evidence=item["evidence"],
                     notes=item["notes"],
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM immigration_profiles WHERE candidate_id = ?", (candidate_id,)
@@ -601,6 +634,8 @@ class CandidateRepository:
                     verified=bool(item["verified"]),
                     review_required=bool(item["review_required"]),
                     evidence=item["evidence"],
+                    created_at=item["created_at"],
+                    updated_at=item["updated_at"],
                 )
                 for item in conn.execute(
                     "SELECT * FROM verified_application_answers WHERE candidate_id = ?", (candidate_id,)

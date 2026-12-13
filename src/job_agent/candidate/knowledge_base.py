@@ -20,6 +20,11 @@ class CandidateKnowledgeBase:
     def __init__(self, profile: CandidateProfile):
         self.profile = profile
 
+    def validate_facts(self):
+        from .validation import CandidateKnowledgeBaseValidator
+
+        return CandidateKnowledgeBaseValidator().validate(self.profile)
+
     def completeness_for_market(self, market: Market) -> CompletenessReport:
         profile = self.profile
         missing: list[str] = []

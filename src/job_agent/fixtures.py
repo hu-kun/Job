@@ -89,6 +89,9 @@ def load_candidate(path: str | Path) -> CandidateProfile:
             summary=item.get("summary"),
             verification_status=_verification(item.get("verification_status")),
             evidence=item.get("evidence"),
+            allows_concurrent=bool(item.get("allows_concurrent", False)),
+            created_at=item.get("created_at") or "2026-12-13T00:00:00Z",
+            updated_at=item.get("updated_at") or "2026-12-13T00:00:00Z",
         )
         for item in data.get("employment", [])
     )

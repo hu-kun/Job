@@ -37,7 +37,7 @@ class CLITests(unittest.TestCase):
     def test_init_and_seed_synthetic(self) -> None:
         code, output = self.run_cli("init-db")
         self.assertEqual(code, 0)
-        self.assertIn("migrations applied: 3", output)
+        self.assertIn("migrations applied: 4", output)
         self.assertTrue((self.root / "data" / "job_agent.sqlite3").exists())
 
         code, output = self.run_cli("seed-synthetic")

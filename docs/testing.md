@@ -113,3 +113,11 @@ PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_openapply_live_optin -v
 ```
 
 Use an isolated `OPENAPPLY_HOME`; do not point it at a production profile.
+
+## Milestone 4A tests
+
+`tests/test_candidate_validation_4a.py` covers email validation, date formats,
+employment/education date ordering, overlapping employment, legitimate
+concurrent roles, duplicate evidence IDs, conflicting facts, missing evidence,
+unknown information, unverified facts, duplicate record IDs, and profile
+version propagation.

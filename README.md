@@ -134,6 +134,14 @@ Every important career claim carries a verification status and source
 evidence. AI may select, summarize, and rephrase verified achievements, but
 cannot add facts.
 
+Milestone 4A adds deterministic candidate-fact validation:
+`candidate/validation.py` derives `CandidateFact` records with explicit
+`VERIFIED`, `USER_PROVIDED_UNVERIFIED`, `UNKNOWN`, and `CONFLICTED` states.
+It validates email format, date order, overlapping employment (with explicit
+`allows_concurrent` support), duplicate/conflicting facts, missing evidence,
+duplicate evidence IDs, and profile-version provenance. Unverified information
+is never promoted automatically; conflicts remain visible for human review.
+
 ### Immigration
 
 Five country-specific profiles. `None` means unknown. Boolean fields are

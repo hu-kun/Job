@@ -181,6 +181,8 @@ class EducationRecord:
     location: str | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     evidence: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -195,6 +197,9 @@ class EmploymentRecord:
     summary: str | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     evidence: str | None = None
+    allows_concurrent: bool = False
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -207,6 +212,8 @@ class Achievement:
     metric_unit: str | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     evidence: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -216,6 +223,8 @@ class Skill:
     category: str | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     evidence: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -229,6 +238,8 @@ class ResearchExperience:
     description: str | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     evidence: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -273,6 +284,8 @@ class ImmigrationProfile:
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
     evidence: str | None = None
     notes: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)
@@ -307,6 +320,8 @@ class VerifiedAnswer:
     verified: bool = False
     review_required: bool = False
     evidence: str | None = None
+    created_at: str = field(default_factory=utc_now)
+    updated_at: str = field(default_factory=utc_now)
 
 
 @dataclass(frozen=True)

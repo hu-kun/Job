@@ -107,3 +107,14 @@ OpenApply, Gmail, employer-account or document-generator implementation yet.
 - Career-page adapter reads public JSON-LD from user-supplied URLs only.
 - OpenApply and direct adapters do not authorize submissions; all existing
   submission controls remain in force.
+
+## Milestone 4A candidate integrity controls
+
+- Candidate facts expose explicit verification states and evidence provenance.
+- Verified facts without evidence produce validation errors.
+- Unknown and unverified information is never promoted to VERIFIED.
+- Conflicting or duplicate facts are flagged for human review and are not
+  deleted or overwritten.
+- Candidate records carry created/updated timestamps and profile version.
+- Overlapping employment requires explicit `allows_concurrent` for legitimate
+  concurrent roles.

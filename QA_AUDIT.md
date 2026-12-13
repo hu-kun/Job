@@ -85,17 +85,17 @@ remain listed in section 4 with their new status.
 ### Updated test result
 
 ```text
-Ran 268 tests in 3.937s
+Ran 280 tests in 4.545s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total | 226 |
-| Passed | 264 |
+| Total | 280 |
+| Passed | 276 |
 | Failed | 0 |
 | Skipped | 4 |
-| Coverage overall | **85%** |
+| Coverage overall | **86%** |
 | Coverage excluding empty interface stubs | **86%** |
 
 ### Defect status after remediation
@@ -191,17 +191,17 @@ submission controls or enabling auto-submit.
 ### Updated test result
 
 ```text
-Ran 268 tests in 3.937s
+Ran 280 tests in 4.545s
 OK (skipped=4)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total | 268 |
-| Passed | 264 |
+| Total | 280 |
+| Passed | 276 |
 | Failed | 0 |
 | Skipped | 4 |
-| Coverage overall | **85%** |
+| Coverage overall | **86%** |
 | Coverage excluding empty interface stubs | **86%** |
 
 The fourth skipped test is the opt-in live OpenApply handshake; it requires an
@@ -238,6 +238,54 @@ OPENAPPLY_LIVE=1 OPENAPPLY_MCP_PATH=/abs/path/to/openapply/dist/mcp.js OPENAPPLY
 
 ---
 
+## Milestone 4A update (2026-12-13)
+
+### Implemented
+
+- Deterministic candidate fact model:
+  - `CandidateFact` with fact ID, category, value, verification state,
+    evidence identifiers/source, timestamps and profile version.
+- Explicit fact states:
+  - `VERIFIED`
+  - `USER_PROVIDED_UNVERIFIED`
+  - `UNKNOWN`
+  - `CONFLICTED`
+- `CandidateKnowledgeBaseValidator` validates:
+  - email format
+  - date formats and chronological order
+  - employment/education/research dates
+  - overlapping employment, with explicit `allows_concurrent` support
+  - duplicate record identifiers
+  - duplicate/conflicting skills, employment and achievements
+  - missing evidence for verified facts
+  - duplicate evidence identifiers
+  - missing/unknown source provenance
+  - unknown and unverified facts without promotion
+- `CandidateKnowledgeBase.validate_facts()` convenience API.
+- Migration `004_candidate_fact_integrity.sql` adds explicit concurrent
+  employment metadata.
+- Candidate record timestamps are persisted/mapped for fact provenance.
+
+### Tests added
+
+`tests/test_candidate_validation_4a.py` covers valid/invalid email, invalid
+dates, date ordering, education date order, overlapping employment, legitimate
+concurrent roles, duplicate evidence IDs, conflicting facts, missing evidence,
+unknown information, unverified facts, duplicate record IDs, and profile
+version propagation.
+
+### Current result at 4A
+
+```text
+Ran 280 tests in 4.545s
+OK (skipped=4)
+```
+
+Coverage: **86%**.
+
+---
+
+
 ## 1. Implementation inventory
 
 ### 1.1 Implemented modules
@@ -267,7 +315,7 @@ OPENAPPLY_LIVE=1 OPENAPPLY_MCP_PATH=/abs/path/to/openapply/dist/mcp.js OPENAPPLY
 | CLI | `src/job_agent/main.py` | Implemented for config, init, seed, demo, dedupe, DeepSeek check |
 | Synthetic fixtures | `data/candidate/*`, `data/jobs/*` | Implemented |
 | QA fixtures | `tests/fixtures/qa_discovery_jobs.json` | Added during QA |
-| Tests | `tests/` | 45 test files, 268 tests |
+| Tests | `tests/` | 46 test files, 280 tests |
 
 ### 1.2 Partially implemented modules
 
@@ -300,10 +348,10 @@ OPENAPPLY_LIVE=1 OPENAPPLY_MCP_PATH=/abs/path/to/openapply/dist/mcp.js OPENAPPLY
 
 ### 1.4 Existing tests
 
-45 test files:
+46 test files:
 
 - Existing pre-QA tests: 17 files, including the retained Phase 0 tests.
-- QA additions: 25 files:
+- QA additions: 26 files:
   - `test_candidate_profile_qa.py`
   - `test_immigration_qa.py`
   - `test_qa_fixture_normalization.py`
@@ -473,14 +521,14 @@ cd /Users/kunhu/Projects/job-application-agent
 Result:
 
 ```text
-Ran 268 tests in 3.937s
+Ran 280 tests in 4.545s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total tests | 268 |
-| Passed | 264 |
+| Total tests | 280 |
+| Passed | 276 |
 | Failed | 0 |
 | Skipped | 4 |
 | Errors | 0 |
@@ -680,7 +728,7 @@ PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_deepseek_sqlite_integra
 Expected result:
 
 ```text
-Ran 268 tests in ~3.9s
+Ran 280 tests in ~4.5s
 OK (skipped=3)
 ```
 

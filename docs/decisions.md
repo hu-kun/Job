@@ -237,3 +237,14 @@ protections.
 
 **Trade-off:** Long-tail coverage is manual until an authorized official API is
 integrated.
+
+## ADR-023: Candidate facts have explicit states and evidence provenance
+
+**Decision:** Candidate facts are derived as `CandidateFact` records with
+`VERIFIED`, `USER_PROVIDED_UNVERIFIED`, `UNKNOWN`, or `CONFLICTED` state,
+evidence identifiers/source, timestamps and profile version.
+
+**Why:** Document generation must never treat an unknown or unverified fact as
+verified. Conflicts must remain visible instead of being silently overwritten.
+
+**Trade-off:** Profiles with missing evidence produce more human-review items.
