@@ -118,3 +118,18 @@ OpenApply, Gmail, employer-account or document-generator implementation yet.
 - Candidate records carry created/updated timestamps and profile version.
 - Overlapping employment requires explicit `allows_concurrent` for legitimate
   concurrent roles.
+
+## Milestone 4B document controls
+
+- Generated documents use only explicitly VERIFIED candidate facts with
+  evidence identifiers.
+- Every factual sentence is emitted as a structured claim and validated.
+- Unsupported, unverified, or numerically inconsistent claims are rejected.
+- The LLM cannot issue validation approval; the validator is deterministic.
+- DOCX/PDF files and candidate data remain local and are gitignored.
+- Document validation reports include candidate version, job ID, validator
+  version and claim fingerprint.
+- Candidate evidence version changes invalidate affected document validation.
+- Document changes bump application version and invalidate prior human
+  approval.
+- PDF rendering is ASCII-safe; DOCX preserves Unicode.

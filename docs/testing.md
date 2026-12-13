@@ -121,3 +121,10 @@ employment/education date ordering, overlapping employment, legitimate
 concurrent roles, duplicate evidence IDs, conflicting facts, missing evidence,
 unknown information, unverified facts, duplicate record IDs, and profile
 version propagation.
+
+## Milestone 4B tests
+
+`tests/test_document_generation_4b.py` covers DOCX/PDF creation, cover letters,
+reproducible output, unsupported numeric claims, insufficient evidence,
+document version history, candidate-evidence invalidation and document-change
+approval invalidation.

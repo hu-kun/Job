@@ -134,6 +134,7 @@ def make_document(
             "claims_checked": 1,
             "validator_version": "qa-test-fixture",
             "evidence_ids": ["qa-test-evidence"],
+            "candidate_version": 1,
         },
     )
 

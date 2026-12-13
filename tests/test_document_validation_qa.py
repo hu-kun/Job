@@ -18,6 +18,8 @@ from job_agent.models import (
     SubmissionContext,
 )
 from job_agent.policies import SubmissionPolicyEngine
+from job_agent.documents import DocumentClaim, DocumentValidationService
+from job_agent.fixtures import load_candidate
 from tests.support import ROOT, all_markets_verified_candidate, make_answer, make_application, make_document
 
 
@@ -107,9 +109,15 @@ class DocumentValidationQATests(unittest.TestCase):
         self.assertTrue(decision.requires_human_approval)
         self.assertFalse(decision.auto_submit_allowed)
 
-    @unittest.skip("Production document generator and resume-claim validator are not implemented (Milestone 4).")
     def test_unsupported_resume_claims_are_rejected(self) -> None:
-        raise AssertionError("Implement documents/validation.py and claim validation before enabling this test.")
+        candidate = load_candidate(ROOT / "data/candidate/synthetic_candidate.json")
+        report = DocumentValidationService().validate(
+            "Reduced cloud spend by 99%.",
+            [DocumentClaim("bad", "achievement", "Reduced cloud spend by 99%", "ach_synthetic_001")],
+            candidate,
+        )
+        self.assertFalse(report.passed)
+        self.assertIn("not present", report.findings[0].reason)
 
 
 if __name__ == "__main__":

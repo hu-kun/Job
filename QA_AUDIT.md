@@ -85,16 +85,16 @@ remain listed in section 4 with their new status.
 ### Updated test result
 
 ```text
-Ran 280 tests in 4.545s
+Ran 290 tests in 5.041s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total | 280 |
-| Passed | 276 |
+| Total | 290 |
+| Passed | 287 |
 | Failed | 0 |
-| Skipped | 4 |
+| Skipped | 3 |
 | Coverage overall | **86%** |
 | Coverage excluding empty interface stubs | **86%** |
 
@@ -105,14 +105,14 @@ OK (skipped=3)
 | D1 production submission executor missing | **Partially fixed** | SubmissionService now owns evaluation/authorization/status, but browser/OpenApply executor is still missing |
 | D2 caller-supplied policy inputs | **Fixed at service layer** | SubmissionService derives all inputs from SQLite/KB; policy engine remains a pure evaluator |
 | D3 boolean-only human authorization | **Fixed at service layer** | Persistent, fingerprinted, audited approval; no UI/CLI approval command yet |
-| D4 no document validator | **Partially fixed** | Production validation contract implemented; production document generator still missing |
+| D4 no document validator | **Fixed** | Production claim validation and resume/cover-letter generation implemented; application-answer generation remains |
 | D5 browser/CAPTCHA/login handoff missing | **Not fixed** | Outcome mapping exists; no Playwright implementation |
 | D6 unprotected SUBMITTED status | **Fixed** | Repository guards, confirmation evidence and service path enforced |
 | D7 OpenApply missing | **Partially fixed** | Read-only MCP client and discovery adapter implemented; application submission not included |
 | D8 Gmail missing | **Not fixed** | Milestone 5 |
 | D9 scheduler/retry missing | **Not fixed** | Authorization recovery tested, but no persistent worker |
 | D10 discovery adapters missing | **Partially fixed** | Direct adapters implemented with mock tests; live validation pending |
-| D11–D16 | **Not fixed** | Candidate validation, dedupe review, logging, permission history, encryption, live transport tests |
+| D11–D16 | **Partially fixed** | Candidate validation implemented; dedupe review UX, logging, permission history, encryption and live transport tests remain |
 | D17–D21 | **Not fixed** | Status naming, Stage A AI cost, optional idempotency, country-code aliases, demo-only CLI |
 
 ### Remaining high-priority risks
@@ -126,8 +126,7 @@ OK (skipped=3)
   event have the same boundary. Transaction orchestration remains a P1 item.
 - No production browser executor; the service can authorize but cannot perform
   a real submission.
-- No production document generator; the validator contract is ready but the
-  generator must emit claims correctly.
+- No application-answer generation; resume/cover-letter generation is implemented.
 - No UI/CLI for approval; tests call the service directly.
 - Auto-submit remains disabled and the monthly maximum remains 300.
 
@@ -142,7 +141,7 @@ real validation report.
 The system is still **not ready for selective autonomy** because:
 
 1. there is no browser/OpenApply submission executor;
-2. there is no production document generator;
+2. there is no application-answer generator;
 3. human approval has no authenticated UI/CLI boundary;
 4. authorization/submission audit and state writes are not atomic;
 5. scheduler/retry and real discovery/Gmail integrations are missing.
@@ -191,16 +190,16 @@ submission controls or enabling auto-submit.
 ### Updated test result
 
 ```text
-Ran 280 tests in 4.545s
-OK (skipped=4)
+Ran 290 tests in 5.041s
+OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total | 280 |
-| Passed | 276 |
+| Total | 290 |
+| Passed | 287 |
 | Failed | 0 |
-| Skipped | 4 |
+| Skipped | 3 |
 | Coverage overall | **86%** |
 | Coverage excluding empty interface stubs | **86%** |
 
@@ -277,8 +276,61 @@ version propagation.
 ### Current result at 4A
 
 ```text
-Ran 280 tests in 4.545s
-OK (skipped=4)
+Ran 290 tests in 5.041s
+OK (skipped=3)
+```
+
+Coverage: **86%**.
+
+---
+
+
+## Milestone 4B update (2026-12-13)
+
+### Implemented
+
+- Production `DocumentGenerationService`:
+  - selects only explicitly VERIFIED records with evidence
+  - deterministic, reproducible resume and cover-letter templates
+  - no LLM-generated claim text or LLM validation approval
+  - job-specific selection/emphasis without inventing facts
+- DOCX renderer: local OOXML package with Unicode text.
+- PDF renderer: deterministic local Helvetica text PDF, no browser or external binary.
+- Structured `DocumentClaim` output for employer, title, date range,
+  achievement, skill, education and research facts.
+- `DocumentValidationService` now records:
+  - candidate version
+  - job ID
+  - generated timestamp
+  - claim fingerprint
+  - evidence IDs and validator version
+- `DocumentRepository`:
+  - next-version calculation
+  - candidate-evidence-version invalidation
+  - PASSED-report guard retained
+- Regenerating or changing a document bumps the application version, which
+  invalidates prior human approval through the existing SubmissionService
+  fingerprint.
+- Changing candidate evidence version invalidates affected document
+  validation and returns it to PENDING.
+
+### Tests added
+
+`tests/test_document_generation_4b.py` covers:
+- resume DOCX/PDF generation
+- cover-letter generation
+- deterministic reproducible output
+- unsupported numerical claims
+- insufficient evidence
+- version history
+- candidate evidence change invalidation
+- document change invalidating prior human approval
+
+### Current result at 4B
+
+```text
+Ran 290 tests in 5.041s
+OK (skipped=3)
 ```
 
 Coverage: **86%**.
@@ -294,7 +346,7 @@ Coverage: **86%**.
 |---|---|---|
 | Configuration | `src/job_agent/config.py`, `config/settings.yaml`, `config/markets.yaml`, `config/submission_policy.yaml` | Implemented and validated |
 | Domain models | `src/job_agent/models.py` | Implemented |
-| Candidate knowledge base | `src/job_agent/candidate/knowledge_base.py` | Implemented for completeness/verification checks |
+| Candidate knowledge base | `src/job_agent/candidate/knowledge_base.py`, `validation.py` | Completeness checks plus deterministic fact/evidence validation |
 | SQLite schema | `src/job_agent/database/migrations/001_initial.sql` | Implemented |
 | Migrations | `src/job_agent/database/migrations.py` | Implemented |
 | Repositories | `src/job_agent/database/repositories.py` | Implemented for current entities |
@@ -311,11 +363,12 @@ Coverage: **86%**.
 | Submission service | `src/job_agent/applications/submission_service.py` | Implemented (P0 remediation) |
 | Submission outcome mapping | `src/job_agent/applications/outcomes.py` | Implemented; browser engine still missing |
 | Human authorization migration | `src/job_agent/database/migrations/002_submission_authorization.sql` | Implemented (P0 remediation) |
-| Document claim validation | `src/job_agent/documents/validation.py` | Implemented (P0 remediation) |
+| Document claim validation | `src/job_agent/documents/validation.py` | Implemented |
+| Production document generation | `src/job_agent/documents/generation.py`, `render.py` | Implemented: resumes, cover letters, DOCX/PDF, versioning |
 | CLI | `src/job_agent/main.py` | Implemented for config, init, seed, demo, dedupe, DeepSeek check |
 | Synthetic fixtures | `data/candidate/*`, `data/jobs/*` | Implemented |
 | QA fixtures | `tests/fixtures/qa_discovery_jobs.json` | Added during QA |
-| Tests | `tests/` | 46 test files, 280 tests |
+| Tests | `tests/` | 47 test files, 290 tests |
 
 ### 1.2 Partially implemented modules
 
@@ -323,7 +376,7 @@ Coverage: **86%**.
 |---|---|---|
 | Candidate validation | Completeness and verification-status checks only | No email-format, date-order, duplicate-ID, or evidence-quality validation |
 | Discovery | `discovery/adapters/*`, `discovery/ingestion.py` | Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday discovery, career-page JSON-LD, Chinese/LinkedIn import adapters implemented; live validation pending |
-| Documents | Interface only | No resume/cover-letter generation, DOCX/PDF rendering, or claim validator |
+| Documents | Production generator and claim validator implemented | Advanced PDF layout/CJK fonts and application-answer generation remain |
 | Gmail | Read-only interface and `emails` table only | No OAuth, Gmail API client, message ingestion, or status update service |
 | Browser automation | Interface and outcome mapping only | No Playwright implementation, form inspection, fill, screenshot, or CAPTCHA/OTP flow |
 | OpenApply | `integrations/openapply/mcp_client.py`, `adapter.py` | Read-only MCP stdio client and discovery adapter implemented; no submission/profile tools used |
@@ -340,18 +393,17 @@ Coverage: **86%**.
 - Career-page adapters beyond JSON-LD and authorized API integrations.
 - Gmail OAuth and read-only ingestion/classification service.
 - Playwright browser automation and employer account manager.
-- Resume/cover-letter/answer generator and factual claim validator.
+- Application-answer generation beyond verified form answers.
 - Persistent workflow scheduler, retry engine, and restart recovery.
 - Dashboard.
-- Production orchestration service that computes policy inputs from the database and candidate knowledge base.
 - Live integration tests requiring opt-in credentials.
 
 ### 1.4 Existing tests
 
-46 test files:
+47 test files:
 
 - Existing pre-QA tests: 17 files, including the retained Phase 0 tests.
-- QA additions: 26 files:
+- QA additions: 27 files:
   - `test_candidate_profile_qa.py`
   - `test_immigration_qa.py`
   - `test_qa_fixture_normalization.py`
@@ -521,25 +573,25 @@ cd /Users/kunhu/Projects/job-application-agent
 Result:
 
 ```text
-Ran 280 tests in 4.545s
+Ran 290 tests in 5.041s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total tests | 280 |
-| Passed | 276 |
+| Total tests | 290 |
+| Passed | 287 |
 | Failed | 0 |
-| Skipped | 4 |
+| Skipped | 3 |
 | Errors | 0 |
 | Coverage (overall, branch) | **86%** |
-| Coverage excluding empty interface stubs / `__main__` / accounts init | **88%** |
+| Coverage excluding empty interface stubs / `__main__` / accounts init | **86%** |
 
 Skipped tests:
 
-1. `test_unsupported_resume_claims_are_rejected` — production document generator/claim validator is missing (Milestone 4).
-2. `test_live_gmail_oauth_is_not_enabled` — no real Gmail integration or credentials (Milestone 5).
-3. `test_real_openapply_mcp_is_not_started` — opt-in live OpenApply test not configured; read-only MCP client is implemented and mock-tested.
+1. `test_live_gmail_oauth_is_not_enabled` — no real Gmail integration or credentials (Milestone 5).
+2. `test_real_openapply_mcp_is_not_started` — opt-in live OpenApply test not configured; read-only MCP client is implemented and mock-tested.
+3. `test_read_only_handshake_and_stats` — opt-in live OpenApply smoke test not configured.
 
 Coverage command:
 
@@ -728,7 +780,7 @@ PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_deepseek_sqlite_integra
 Expected result:
 
 ```text
-Ran 280 tests in ~4.5s
+Ran 290 tests in ~5.0s
 OK (skipped=3)
 ```
 

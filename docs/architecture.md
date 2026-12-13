@@ -226,6 +226,23 @@ validated report.
 submission, and only a verified `SubmissionOutcome.SUBMITTED` with confirmation
 evidence can confirm it through `SubmissionService`.
 
+### Document generation and validation
+
+`documents/generation.py` selects only VERIFIED records with evidence, emits
+structured `DocumentClaim`s and renders local DOCX/PDF files. Resume selection
+and cover-letter emphasis are job-specific but deterministic; no LLM prose is
+used for claim-bearing text in this milestone.
+
+`documents/validation.py` validates every claim against verified evidence,
+rejects unsupported numbers/evidence, records candidate version, job ID,
+validator version and claim fingerprint, and is the only path that can produce
+a PASSED validation report. `DocumentRepository` rejects PASSED without a
+validated report.
+
+Document versions are retained. Candidate evidence version changes invalidate
+affected documents to PENDING. Document creation/update bumps the application
+version, which invalidates previous human submission approval.
+
 ## 10. Audit
 
 `audit_logs` is append-only. Triggers reject `UPDATE` and `DELETE`. Each record

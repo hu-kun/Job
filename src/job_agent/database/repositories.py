@@ -1125,6 +1125,46 @@ class DocumentRepository:
             ).fetchall()
         return [self._row_to_document(row) for row in rows]
 
+    def next_version(self, application_id: str, document_type: DocumentType) -> int:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                "SELECT max(version) FROM documents WHERE application_id = ? AND document_type = ?",
+                (application_id, document_type.value),
+            ).fetchone()
+        return int(row[0] or 0) + 1
+
+    def invalidate_for_candidate_version(self, candidate_id: str, current_version: int) -> int:
+        """Invalidate documents validated against older candidate evidence."""
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM documents WHERE candidate_id = ?",
+                (candidate_id,),
+            ).fetchall()
+        invalidated = 0
+        for row in rows:
+            report = _loads(row["validation_report_json"], {})
+            if isinstance(report, dict) and report.get("candidate_version") == current_version:
+                continue
+            document = self._row_to_document(row)
+            updated_report = dict(report) if isinstance(report, dict) else {}
+            updated_report.update({
+                "validated": False,
+                "passed": False,
+                "invalidated_reason": (
+                    f"Candidate evidence version changed to {current_version}; "
+                    "regenerate and revalidate this document."
+                ),
+                "candidate_version": current_version,
+            })
+            with self.db.transaction() as conn:
+                conn.execute(
+                    "UPDATE documents SET validation_status = ?, validation_report_json = ?, updated_at = ? WHERE id = ?",
+                    (DocumentValidationStatus.PENDING.value, _json(updated_report), utc_now(), document.id),
+                )
+                _bump_application_version(conn, document.application_id)
+            invalidated += 1
+        return invalidated
+
     def _row_to_document(self, row: sqlite3.Row) -> DocumentRecord:
         return DocumentRecord(
             id=row["id"],

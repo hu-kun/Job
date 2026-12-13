@@ -157,7 +157,7 @@ class SubmissionService:
             all_answers,
         )
 
-        if not self._documents_satisfy_contract(documents):
+        if not self._documents_satisfy_contract(documents, candidate):
             return self._review(
                 "Documents do not satisfy the production validation contract.",
                 application,
@@ -502,7 +502,7 @@ class SubmissionService:
             for document in documents
         }
 
-    def _documents_satisfy_contract(self, documents: tuple[DocumentRecord, ...]) -> bool:
+    def _documents_satisfy_contract(self, documents: tuple[DocumentRecord, ...], candidate: CandidateProfile) -> bool:
         if not documents:
             return False
         if not any(document.document_type.value == "resume" for document in documents):
@@ -519,6 +519,7 @@ class SubmissionService:
                 and report.get("validator_version")
                 and isinstance(report.get("evidence_ids"), list)
                 and report.get("evidence_ids")
+                and report.get("candidate_version") == candidate.version
             ):
                 return False
         return True

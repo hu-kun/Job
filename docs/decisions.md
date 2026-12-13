@@ -248,3 +248,24 @@ evidence identifiers/source, timestamps and profile version.
 verified. Conflicts must remain visible instead of being silently overwritten.
 
 **Trade-off:** Profiles with missing evidence produce more human-review items.
+
+## ADR-024: Documents are generated from verified facts only
+
+**Decision:** The production generator selects only explicitly VERIFIED records
+with evidence, emits structured claims, validates them, and rejects unsupported
+claims. It does not use LLM prose for claim-bearing text in this milestone.
+
+**Why:** A generated claim must be traceable to candidate evidence. LLM
+wording can be added later only with the same claim-level validation.
+
+**Trade-off:** Templates are more deterministic and less stylistically varied.
+
+## ADR-025: DOCX/PDF rendering is local and dependency-free
+
+**Decision:** DOCX is a minimal OOXML zip; PDF is a deterministic Helvetica
+text PDF. No browser or external renderer is used.
+
+**Why:** Reproducible local generation without browser/PDF service dependencies.
+
+**Trade-off:** PDF layout is basic and ASCII-safe; richer layout/CJK fonts are a
+later enhancement. DOCX preserves Unicode.

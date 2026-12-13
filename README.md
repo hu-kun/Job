@@ -3,7 +3,7 @@
 A local-first, Python-owned job application automation system for **China,
 Singapore, the United States, Canada, and the Netherlands**.
 
-Milestones 1–3 implement:
+Milestones 1–4 implement:
 
 - project configuration and documentation
 - SQLite schema, migrations, and repositories
@@ -141,6 +141,15 @@ It validates email format, date order, overlapping employment (with explicit
 `allows_concurrent` support), duplicate/conflicting facts, missing evidence,
 duplicate evidence IDs, and profile-version provenance. Unverified information
 is never promoted automatically; conflicts remain visible for human review.
+
+Milestone 4B adds production document generation:
+`documents/generation.py` selects only VERIFIED facts with evidence, emits
+structured `DocumentClaim` objects, validates every claim through
+`DocumentValidationService`, renders local DOCX and PDF files, stores versioned
+documents, and rejects unsupported claims. Changing candidate evidence
+invalidates document validation; changing a document bumps the application
+version and invalidates prior human approval. The test-only
+`SyntheticDocumentGenerator` remains separate.
 
 ### Immigration
 
@@ -341,7 +350,11 @@ browser submissions.
   attempted.
 - Chinese-platform and LinkedIn-assisted adapters ingest user-provided records
   only; no unauthorized scraping.
-- No document generation; fixtures only.
+- Document generation is deterministic and local; PDF uses a basic Helvetica
+  text layout (ASCII-safe). DOCX preserves Unicode. Rich PDF layout and CJK PDF
+  fonts are later enhancements.
+- No LLM-generated claim text is used in production generation; DeepSeek
+  remains available for future non-claim wording with claim-level validation.
 - No Gmail OAuth.
 - No employer account registration.
 - No Playwright automation.
@@ -356,5 +369,5 @@ browser submissions.
 
 ## Next milestone
 
-Milestone 4: document generation, resume tailoring and application-answer
-generation with the production claim validator.
+Milestone 5: Gmail OAuth/read-only integration, employer account management,
+and browser automation. No Milestone 5 work has started.

@@ -8,10 +8,13 @@ PASSED unless this validator ran and every claim passed.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import hashlib
+import json
 import re
 from typing import Any
 
-from ..models import CandidateProfile, VerificationStatus
+from ..candidate.validation import CandidateKnowledgeBaseValidator
+from ..models import CandidateProfile, VerificationStatus, utc_now
 
 
 VALIDATOR_VERSION = "document-claim-v1"
@@ -53,6 +56,10 @@ class DocumentValidationReport:
     evidence_ids: tuple[str, ...]
     findings: tuple[ClaimFinding, ...] = ()
     validator_version: str = VALIDATOR_VERSION
+    candidate_version: int | None = None
+    job_id: str | None = None
+    generated_at: str | None = None
+    claim_fingerprint: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -61,6 +68,10 @@ class DocumentValidationReport:
             "claims_checked": self.claims_checked,
             "validator_version": self.validator_version,
             "evidence_ids": list(self.evidence_ids),
+            "candidate_version": self.candidate_version,
+            "job_id": self.job_id,
+            "generated_at": self.generated_at,
+            "claim_fingerprint": self.claim_fingerprint,
             "findings": [
                 {
                     "claim_id": finding.claim_id,
@@ -103,7 +114,7 @@ def _numbers(value: str) -> set[str]:
 def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
     bank: dict[str, _Evidence] = {}
     for item in candidate.employment:
-        if item.verification_status is VerificationStatus.VERIFIED:
+        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="employment",
@@ -116,7 +127,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 },
             )
     for item in candidate.achievements:
-        if item.verification_status is VerificationStatus.VERIFIED:
+        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="achievement",
@@ -124,7 +135,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 fields={"description": item.description, "title": item.title},
             )
     for item in candidate.skills:
-        if item.verification_status is VerificationStatus.VERIFIED:
+        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="skill",
@@ -132,7 +143,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 fields={"name": item.name},
             )
     for item in candidate.education:
-        if item.verification_status is VerificationStatus.VERIFIED:
+        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="education",
@@ -144,7 +155,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 },
             )
     for item in candidate.research:
-        if item.verification_status is VerificationStatus.VERIFIED:
+        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="research",
@@ -162,10 +173,44 @@ class DocumentValidationService:
         document_text: str,
         claims: list[DocumentClaim],
         candidate: CandidateProfile,
+        *,
+        candidate_version: int | None = None,
+        job_id: str | None = None,
     ) -> DocumentValidationReport:
         evidence = _evidence_bank(candidate)
         findings: list[ClaimFinding] = []
         evidence_ids: list[str] = []
+        claim_fingerprint = hashlib.sha256(
+            json.dumps(
+                [(claim.claim_id, claim.claim_type, claim.text, claim.evidence_id) for claim in claims],
+                sort_keys=True,
+                ensure_ascii=False,
+            ).encode("utf-8")
+        ).hexdigest()
+
+        def report(passed: bool, checked: int) -> DocumentValidationReport:
+            return DocumentValidationReport(
+                passed=passed,
+                claims_checked=checked,
+                evidence_ids=tuple(dict.fromkeys(evidence_ids)),
+                findings=tuple(findings),
+                candidate_version=candidate_version if candidate_version is not None else candidate.version,
+                job_id=job_id,
+                generated_at=utc_now(),
+                claim_fingerprint=claim_fingerprint,
+            )
+
+        if not document_text.strip():
+            findings.append(ClaimFinding("document", "document", False, "Document text is empty or unreadable."))
+            return report(False, 0)
+        candidate_report = CandidateKnowledgeBaseValidator().validate(candidate)
+        if not candidate_report.passed:
+            for issue in candidate_report.issues:
+                if issue.severity == "error":
+                    findings.append(
+                        ClaimFinding("candidate-validation", "candidate", False, issue.message)
+                    )
+            return report(False, len(claims))
 
         if not claims:
             findings.append(
@@ -176,12 +221,7 @@ class DocumentValidationService:
                     reason="No structured claims were supplied; document cannot be validated.",
                 )
             )
-            return DocumentValidationReport(
-                passed=False,
-                claims_checked=0,
-                evidence_ids=(),
-                findings=tuple(findings),
-            )
+            return report(False, 0)
 
         document_norm = _norm(document_text)
         for claim in claims:
@@ -189,12 +229,7 @@ class DocumentValidationService:
             finding = self._validate_claim(claim, evidence, document_norm)
             findings.append(finding)
 
-        return DocumentValidationReport(
-            passed=all(finding.passed for finding in findings),
-            claims_checked=len(claims),
-            evidence_ids=tuple(dict.fromkeys(evidence_ids)),
-            findings=tuple(findings),
-        )
+        return report(all(finding.passed for finding in findings), len(claims))
 
     def _validate_claim(
         self,

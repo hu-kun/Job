@@ -263,7 +263,13 @@ class SyntheticDocumentGenerator:
     ) -> DocumentRecord:
         content = path.read_bytes()
         validation = DocumentValidationService()
-        report = validation.validate(text, claims, candidate)
+        report = validation.validate(
+            text,
+            claims,
+            candidate,
+            candidate_version=candidate.version,
+            job_id=job.id,
+        )
         return DocumentRecord(
             id=new_id("doc"),
             candidate_id=candidate.id,
