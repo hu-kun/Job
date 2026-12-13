@@ -37,23 +37,25 @@ class CLITests(unittest.TestCase):
     def test_init_and_seed_synthetic(self) -> None:
         code, output = self.run_cli("init-db")
         self.assertEqual(code, 0)
-        self.assertIn("migrations applied: 2", output)
+        self.assertIn("migrations applied: 3", output)
         self.assertTrue((self.root / "data" / "job_agent.sqlite3").exists())
 
         code, output = self.run_cli("seed-synthetic")
         self.assertEqual(code, 0)
         self.assertIn("jobs loaded: 12", output)
-        self.assertIn("stored jobs: 11", output)
+        self.assertIn("stored jobs: 12", output)
 
         code, output = self.run_cli("seed-synthetic")
         self.assertEqual(code, 0)
-        self.assertIn("stored jobs: 11", output)
+        self.assertIn("stored jobs: 12", output)
 
     def test_dedupe_and_demo_commands(self) -> None:
         code, output = self.run_cli("dedupe-demo")
         self.assertEqual(code, 0)
         self.assertIn("loaded: 12", output)
-        self.assertIn("unique: 11", output)
+        self.assertIn("unique: 12", output)
+        self.assertIn("duplicates: 0", output)
+        self.assertIn("ambiguous: 1", output)
 
         code, output = self.run_cli("demo")
         self.assertEqual(code, 0)

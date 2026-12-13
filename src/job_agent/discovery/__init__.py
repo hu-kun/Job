@@ -1,6 +1,7 @@
 """Discovery normalization, deduplication, and source interfaces."""
 
-from .deduplication import DedupeResult, DuplicateGroup, JobDeduplicator
+from .deduplication import AmbiguousGroup, DedupeResult, DuplicateGroup, JobDeduplicator
+from .ingestion import DiscoveryIngestionService, IngestionResult
 from .normalization import (
     JobNormalizer,
     NormalizationError,
@@ -11,9 +12,12 @@ from .normalization import (
 )
 
 __all__ = [
+    "AmbiguousGroup",
     "DedupeResult",
     "DuplicateGroup",
     "JobDeduplicator",
+    "DiscoveryIngestionService",
+    "IngestionResult",
     "JobNormalizer",
     "NormalizationError",
     "SalaryRange",

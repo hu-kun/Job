@@ -247,10 +247,16 @@ def command_dedupe_demo(args: argparse.Namespace) -> int:
     print(f"loaded: {len(jobs)}")
     print(f"unique: {len(result.jobs)}")
     print(f"duplicates: {result.duplicate_count}")
+    print(f"ambiguous: {result.ambiguous_count}")
     for group in result.groups:
         print(
-            f"primary={group.primary_id} duplicates={','.join(group.duplicate_ids)} "
+            f"duplicate primary={group.primary_id} duplicates={','.join(group.duplicate_ids)} "
             f"reasons={','.join(group.reasons)}"
+        )
+    for group in result.ambiguous_groups:
+        print(
+            f"ambiguous primary={group.primary_id} candidates={','.join(group.candidate_ids)} "
+            f"reason={group.reason}"
         )
     return 0
 

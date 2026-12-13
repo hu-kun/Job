@@ -44,12 +44,12 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("schema_migrations", tables)
 
     def test_migrations_are_idempotent(self) -> None:
-        self.assertEqual(self.db.initialize(), 2)
+        self.assertEqual(self.db.initialize(), 3)
         self.assertEqual(self.db.initialize(), 0)
         with self.db.connect() as conn:
             rows = conn.execute("SELECT version, name FROM schema_migrations ORDER BY version").fetchall()
-        self.assertEqual([row["version"] for row in rows], [1, 2])
-        self.assertEqual(rows[-1]["name"], "submission_authorization")
+        self.assertEqual([row["version"] for row in rows], [1, 2, 3])
+        self.assertEqual(rows[-1]["name"], "job_source_dedupe_key")
 
     def test_foreign_keys_are_enforced(self) -> None:
         self.db.initialize()

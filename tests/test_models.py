@@ -90,12 +90,16 @@ class ModelTests(unittest.TestCase):
         jobs = load_jobs("data/jobs/synthetic_jobs.json")
         by_id = {job.id: job for job in jobs}
         self.assertEqual(
+            by_id["job_sg_data_001"].identity_key,
+            by_id["job_sg_data_dup_001"].identity_key,
+        )
+        self.assertNotEqual(
             by_id["job_sg_data_001"].dedupe_key,
             by_id["job_sg_data_dup_001"].dedupe_key,
         )
         self.assertNotEqual(
-            by_id["job_sg_data_001"].dedupe_key,
-            by_id["job_us_tpm_001"].dedupe_key,
+            by_id["job_sg_data_001"].identity_key,
+            by_id["job_us_tpm_001"].identity_key,
         )
 
     def test_job_salary_annualization(self) -> None:

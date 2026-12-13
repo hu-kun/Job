@@ -34,14 +34,15 @@ class QAFixtureNormalizationTests(unittest.TestCase):
     def test_duplicates_are_detected(self) -> None:
         result = JobDeduplicator().deduplicate(self.jobs)
         self.assertEqual(len(self.jobs), 17)
-        self.assertEqual(len(result.jobs), 15)
-        self.assertEqual(len(result.groups), 2)
-        duplicate_ids = {
-            duplicate
-            for group in result.groups
-            for duplicate in group.duplicate_ids
+        self.assertEqual(len(result.jobs), 17)
+        self.assertEqual(len(result.groups), 0)
+        self.assertEqual(len(result.ambiguous_groups), 2)
+        ambiguous_ids = {
+            candidate
+            for group in result.ambiguous_groups
+            for candidate in group.candidate_ids
         }
-        self.assertEqual(duplicate_ids, {"qa_sg_data_dup", "qa_us_tpm_dup"})
+        self.assertEqual(ambiguous_ids, {"qa_sg_data", "qa_sg_data_dup", "qa_us_tpm", "qa_us_tpm_dup"})
 
     def test_null_sponsorship_remains_unknown(self) -> None:
         job = next(job for job in self.jobs if job.id == "qa_sg_tpm")

@@ -40,17 +40,16 @@ class DeduplicationTests(unittest.TestCase):
     def setUp(self) -> None:
         self.deduper = JobDeduplicator()
 
-    def test_fixture_duplicate_merges(self) -> None:
+    def test_fixture_duplicate_is_ambiguous_not_merged(self) -> None:
         jobs = load_jobs(ROOT / "data/jobs/synthetic_jobs.json")
         result = self.deduper.deduplicate(jobs)
-        self.assertEqual(len(result.jobs), 11)
-        self.assertEqual(len(result.groups), 1)
-        group = result.groups[0]
-        self.assertEqual(group.primary_id, "job_sg_data_001")
-        self.assertIn("job_sg_data_dup_001", group.duplicate_ids)
-        self.assertIn("employer_title_location", group.reasons)
-        primary = next(job for job in result.jobs if job.id == "job_sg_data_001")
-        self.assertIn("Python", primary.required_qualifications)
+        self.assertEqual(len(result.jobs), 12)
+        self.assertEqual(len(result.groups), 0)
+        self.assertEqual(len(result.ambiguous_groups), 1)
+        group = result.ambiguous_groups[0]
+        self.assertEqual(group.reason, "employer_title_location")
+        self.assertIn("job_sg_data_001", group.candidate_ids)
+        self.assertIn("job_sg_data_dup_001", group.candidate_ids)
 
     def test_canonical_url_merges(self) -> None:
         first = make_job(id="a", source_job_id="a", apply_url="https://example.test/jobs/1?utm_source=x")
@@ -79,11 +78,11 @@ class DeduplicationTests(unittest.TestCase):
         self.assertEqual(len(result.jobs), 1)
         self.assertIn("source_job_identifier", result.groups[0].reasons)
 
-    def test_identity_merge_fills_missing_fields(self) -> None:
+    def test_definite_merge_fills_missing_fields(self) -> None:
         primary = make_job(
             id="a",
-            source="other",
-            source_job_id="a",
+            source="greenhouse",
+            source_job_id="same",
             apply_url="https://example.test/a",
             ats_platform="other",
             description="short",
@@ -96,7 +95,7 @@ class DeduplicationTests(unittest.TestCase):
         duplicate = make_job(
             id="b",
             source="greenhouse",
-            source_job_id="b",
+            source_job_id="same",
             apply_url="https://example.test/b",
             ats_platform="greenhouse",
             description="a much longer synthetic description",
@@ -104,6 +103,7 @@ class DeduplicationTests(unittest.TestCase):
         )
         result = self.deduper.deduplicate([primary, duplicate])
         self.assertEqual(len(result.jobs), 1)
+        self.assertEqual(len(result.groups), 1)
         merged = result.jobs[0]
         self.assertEqual(merged.id, "b")  # direct ATS and richer description wins
         self.assertEqual(merged.salary_min, 9000)

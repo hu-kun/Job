@@ -70,14 +70,22 @@ class EndToEndSimulationTests(unittest.TestCase):
 
         # 3. Duplicate detection.
         dedupe = JobDeduplicator().deduplicate(discovered)
-        self.assertEqual(len(dedupe.jobs), 15)
-        self.assertEqual(len(dedupe.groups), 2)
+        self.assertEqual(len(dedupe.jobs), 17)
+        self.assertEqual(len(dedupe.groups), 0)
+        self.assertEqual(len(dedupe.ambiguous_groups), 2)
+        ambiguous_ids = {
+            candidate
+            for group in dedupe.ambiguous_groups
+            for candidate in group.candidate_ids
+        }
+        self.assertIn("qa_sg_data_dup", ambiguous_ids)
+        self.assertIn("qa_us_tpm_dup", ambiguous_ids)
 
         # Persist unique jobs.
         job_repo = JobRepository(self.db)
         for job in dedupe.jobs:
             job_repo.upsert(job)
-        self.assertEqual(job_repo.count(), 15)
+        self.assertEqual(job_repo.count(), 17)
 
         # 4-5. Eligibility and scoring.
         score_map = {}
@@ -115,6 +123,7 @@ class EndToEndSimulationTests(unittest.TestCase):
             and outcome.score is not None
             and outcome.score.stage_b_score >= 85
             and outcome.job.ats_platform in set(self.config.submission_policy.permitted_ats)
+            and outcome.job.id not in ambiguous_ids
         ][:3]
         self.assertTrue(selected)
 

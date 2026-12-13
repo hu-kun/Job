@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import unittest
@@ -89,23 +90,36 @@ class RepositoryTests(unittest.TestCase):
                 value = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
                 self.assertEqual(value, expected, table)
 
-    def test_job_upsert_deduplicates(self) -> None:
+    def test_job_upsert_keeps_ambiguous_source_records(self) -> None:
         repo = JobRepository(self.db)
         original = next(job for job in self.jobs if job.id == "job_sg_data_001")
         duplicate = next(job for job in self.jobs if job.id == "job_sg_data_dup_001")
         first_id = repo.upsert(original)
         second_id = repo.upsert(duplicate)
+        self.assertNotEqual(first_id, second_id)
+        self.assertEqual(repo.count(), 2)
+        self.assertEqual(original.identity_key, duplicate.identity_key)
+
+    def test_job_upsert_merges_same_application_url(self) -> None:
+        repo = JobRepository(self.db)
+        original = next(job for job in self.jobs if job.id == "job_sg_data_001")
+        same_url = replace(
+            original,
+            id="job_same_url",
+            source="lever",
+            source_job_id="same-url-1",
+            apply_url=original.apply_url,
+        )
+        first_id = repo.upsert(original)
+        second_id = repo.upsert(same_url)
         self.assertEqual(first_id, second_id)
         self.assertEqual(repo.count(), 1)
-        stored = repo.get(first_id)
-        assert stored is not None
-        self.assertEqual(stored.dedupe_key, original.dedupe_key)
 
     def test_all_jobs_upsert(self) -> None:
         repo = JobRepository(self.db)
         for job in self.jobs:
             repo.upsert(job)
-        self.assertEqual(repo.count(), 11)  # 12 fixture rows, one duplicate
+        self.assertEqual(repo.count(), 12)  # distinct source records; identity ambiguity is a review flag
         open_jobs = repo.list_open()
         self.assertTrue(any(job.id == "job_sg_data_001" for job in open_jobs))
         self.assertFalse(any(job.id == "job_sg_data_closed_001" for job in open_jobs))

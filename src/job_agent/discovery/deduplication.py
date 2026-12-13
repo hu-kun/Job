@@ -1,13 +1,14 @@
 """Job deduplication across discovery sources.
 
-Deduplication uses:
-- canonical application URL
-- source + source job identifier
-- normalized employer + title + location
+Definite duplicate signals:
+- same canonical application URL
+- same source + source job identifier
 
-When records merge, the most useful record becomes the primary. Missing facts
-are filled from duplicates. The primary ID is retained so downstream records
-have a stable identifier.
+Employer/title/location matches across different source records are
+**ambiguous**, not definite. Ambiguous records remain separate so distinct
+positions at the same employer are not silently merged, and the group is
+returned for human review. Original source records remain traceable in
+``Job.raw`` and in Python's ``jobs`` table.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ _SOURCE_PRIORITY = {
     "company_career": 2,
     "company_careers": 2,
     "linkedin": 3,
+    "linkedin_assisted": 3,
     "indeed": 4,
     "other": 9,
 }
@@ -42,13 +44,25 @@ class DuplicateGroup:
 
 
 @dataclass(frozen=True)
+class AmbiguousGroup:
+    primary_id: str
+    candidate_ids: tuple[str, ...]
+    reason: str
+
+
+@dataclass(frozen=True)
 class DedupeResult:
     jobs: tuple[Job, ...]
     groups: tuple[DuplicateGroup, ...]
+    ambiguous_groups: tuple[AmbiguousGroup, ...] = ()
 
     @property
     def duplicate_count(self) -> int:
         return sum(len(group.duplicate_ids) for group in self.groups)
+
+    @property
+    def ambiguous_count(self) -> int:
+        return len(self.ambiguous_groups)
 
 
 @dataclass
@@ -60,7 +74,6 @@ class _Group:
 
 def _keys(job: Job) -> set[tuple[str, ...]]:
     keys: set[tuple[str, ...]] = {
-        ("employer_title_location", job.dedupe_key),
         ("source_identifier", job.source, job.source_job_id),
     }
     url = canonical_url(job.apply_url)
@@ -71,7 +84,6 @@ def _keys(job: Job) -> set[tuple[str, ...]]:
 
 def _reason_for_key(key: tuple[str, ...]) -> str:
     return {
-        "employer_title_location": "employer_title_location",
         "source_identifier": "source_job_identifier",
         "application_url": "application_url",
     }.get(key[0], key[0])
@@ -80,8 +92,6 @@ def _reason_for_key(key: tuple[str, ...]) -> str:
 def _primary_rank(job: Job) -> tuple:
     direct = job.ats_platform.strip().lower() in _DIRECT_ATS
     source_priority = _SOURCE_PRIORITY.get(job.source.strip().lower(), 8)
-    # Higher is better. Prefer open, direct ATS, richer description, then
-    # higher-priority source; the ID makes ties deterministic.
     return (job.is_open, direct, len(job.description), -source_priority, job.id)
 
 
@@ -182,20 +192,42 @@ class JobDeduplicator:
             primary_group.reasons |= reasons
 
         unique: list[Job] = []
-        output_groups: list[DuplicateGroup] = []
+        definite: list[DuplicateGroup] = []
+        representatives: list[Job] = []
         for group in groups:
             if len(group.jobs) == 1:
-                unique.append(group.jobs[0])
+                representative = group.jobs[0]
+            else:
+                primary = max(group.jobs, key=_primary_rank)
+                others = [job for job in group.jobs if job is not primary]
+                representative = _merge(primary, others)
+                definite.append(
+                    DuplicateGroup(
+                        primary_id=primary.id,
+                        duplicate_ids=tuple(job.id for job in others),
+                        reasons=tuple(sorted(group.reasons)),
+                    )
+                )
+            unique.append(representative)
+            representatives.append(representative)
+
+        by_identity: dict[str, list[Job]] = {}
+        for job in representatives:
+            by_identity.setdefault(job.identity_key, []).append(job)
+        ambiguous: list[AmbiguousGroup] = []
+        for identity, candidates in by_identity.items():
+            if len(candidates) < 2:
                 continue
-            primary = max(group.jobs, key=_primary_rank)
-            others = [job for job in group.jobs if job is not primary]
-            merged = _merge(primary, others)
-            unique.append(merged)
-            output_groups.append(
-                DuplicateGroup(
+            primary = max(candidates, key=_primary_rank)
+            ambiguous.append(
+                AmbiguousGroup(
                     primary_id=primary.id,
-                    duplicate_ids=tuple(job.id for job in others),
-                    reasons=tuple(sorted(group.reasons)),
+                    candidate_ids=tuple(sorted(job.id for job in candidates)),
+                    reason="employer_title_location",
                 )
             )
-        return DedupeResult(jobs=tuple(unique), groups=tuple(output_groups))
+        return DedupeResult(
+            jobs=tuple(unique),
+            groups=tuple(definite),
+            ambiguous_groups=tuple(ambiguous),
+        )

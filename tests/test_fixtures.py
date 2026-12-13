@@ -50,7 +50,7 @@ class SyntheticFixtureTests(unittest.TestCase):
     def test_one_duplicate_pair(self) -> None:
         by_key: dict[str, int] = {}
         for job in self.jobs:
-            by_key[job.dedupe_key] = by_key.get(job.dedupe_key, 0) + 1
+            by_key[job.identity_key] = by_key.get(job.identity_key, 0) + 1
         duplicates = [key for key, count in by_key.items() if count > 1]
         self.assertEqual(len(duplicates), 1)
 

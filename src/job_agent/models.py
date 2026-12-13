@@ -381,7 +381,8 @@ class Job:
         return self.country_code
 
     @property
-    def dedupe_key(self) -> str:
+    def identity_key(self) -> str:
+        """Employer/title/location identity. Identity matches are ambiguous, not definite."""
         def norm(value: str | None) -> str:
             return " ".join((value or "").lower().split())
 
@@ -390,6 +391,11 @@ class Job:
             norm(self.title),
             norm(self.location_text),
         ))
+
+    @property
+    def dedupe_key(self) -> str:
+        """A per-source record key. Only identical source records share this."""
+        return f"{self.source}:{self.source_job_id}"
 
     @property
     def salary_annual_max(self) -> float | None:
