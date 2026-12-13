@@ -119,6 +119,7 @@ class DocumentGenerationService:
                     claims.append(DocumentClaim(f"{item.id}-dates", "date_range", dates, item.id))
                 if item.summary:
                     lines.append(f"Summary: {item.summary}")
+                    claims.append(DocumentClaim(f"{item.id}-summary", "employment_summary", item.summary, item.id))
 
         if selected_achievements:
             lines.extend(["", "Selected verified achievements"])
@@ -138,12 +139,16 @@ class DocumentGenerationService:
                 degree = f" | {item.degree}" if item.degree else ""
                 lines.append(f"{item.institution}{degree}")
                 claims.append(DocumentClaim(f"{item.id}-education", "education", item.institution, item.id))
+                if item.degree:
+                    claims.append(DocumentClaim(f"{item.id}-degree", "degree", item.degree, item.id))
 
         if selected_research:
             lines.extend(["", "Research"])
             for item in selected_research:
                 lines.append(f"{item.institution} | {item.role}")
                 claims.append(DocumentClaim(f"{item.id}-research", "research", item.institution, item.id))
+                if item.role:
+                    claims.append(DocumentClaim(f"{item.id}-research-role", "research_role", item.role, item.id))
 
         text = "\n".join(lines).strip() + "\n"
         return self._validate_render_store(

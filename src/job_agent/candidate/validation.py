@@ -36,6 +36,7 @@ class FactVerificationState(str, Enum):
 @dataclass(frozen=True)
 class CandidateFact:
     fact_id: str
+    candidate_id: str
     category: str
     value: str | None
     verification_state: FactVerificationState
@@ -171,6 +172,7 @@ class CandidateKnowledgeBaseValidator:
                 state = FactVerificationState.UNKNOWN
             fact = CandidateFact(
                 fact_id=fact_id,
+                candidate_id=profile.id,
                 category=category,
                 value=text,
                 verification_state=state,

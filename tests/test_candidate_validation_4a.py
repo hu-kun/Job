@@ -33,6 +33,7 @@ class CandidateValidation4ATests(unittest.TestCase):
         self.assertEqual(fact.verification_state, FactVerificationState.VERIFIED)
         self.assertEqual(fact.evidence_ids, ("synthetic_offer_letter_002",))
         self.assertEqual(fact.evidence_source, "candidate_profile")
+        self.assertEqual(fact.candidate_id, self.candidate.id)
         self.assertEqual(fact.profile_version, self.candidate.version)
         self.assertTrue(fact.created_at)
         self.assertTrue(fact.updated_at)

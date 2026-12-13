@@ -7,6 +7,103 @@
 
 ---
 
+## Current acceptance result (2026-12-13)
+
+**Milestone 4 acceptance audit:** independently re-run from the repository.
+
+```text
+Ran 302 tests in 4.629s
+OK (skipped=3)
+```
+
+| Metric | Result |
+|---|---:|
+| Discovered | 302 |
+| Passed | 299 |
+| Failed | 0 |
+| Errors | 0 |
+| Skipped | 3 |
+| Statement coverage | **89.36%** (3,845 / 4,303) |
+| Branch coverage | **73.74%** (907 / 1,230) |
+| Combined coverage | **85.88%** |
+
+### Test-count reconciliation
+
+- Milestone 3 baseline: 268 tests.
+- Milestone 4A added 12 tests: 280 total.
+- Milestone 4B added 10 tests: 290 total.
+- Acceptance audit added 12 tests: **302 total**.
+
+The 290 figure was not stale: all 4A and 4B tests were discovered and executed
+at that point. The earlier confusion came from mixing milestone snapshots with
+the current total. Historical sections below are labeled with their snapshot
+numbers.
+
+### Milestone 4 module coverage
+
+| Module | Statement | Branch | Combined |
+|---|---:|---:|---:|
+| `candidate/validation.py` | 91.34% | 87.50% | 90.03% |
+| `documents/generation.py` | 94.94% | 66.00% | 87.98% |
+| `documents/render.py` | 100.00% | 100.00% | 100.00% |
+| `documents/validation.py` | 87.20% | 75.51% | 82.82% |
+| `applications/submission_service.py` | 87.44% | 67.65% | 82.40% |
+| `database/repositories.py` | 95.61% | 85.94% | 94.09% |
+
+### Acceptance verification
+
+Confirmed:
+
+- `CandidateFact` exists with `VERIFIED`, `USER_PROVIDED_UNVERIFIED`, `UNKNOWN`
+  and `CONFLICTED` states.
+- Candidate facts carry owner candidate ID, category, value, evidence IDs,
+  evidence source, timestamps and profile version.
+- Email/date validation, employment/education/research date order, concurrent
+  employment, duplicate/conflicting facts and missing provenance are tested.
+- `DocumentGenerationService` is the production generator; the test-only
+  `SyntheticDocumentGenerator` is used only in tests.
+- Resume and cover-letter generation produce structured claims.
+- DOCX is a valid OOXML zip with Unicode text.
+- PDF has a valid header/page structure; PDF is ASCII-safe by design.
+- Generation is deterministic and preserves document versions.
+- Candidate evidence changes invalidate every affected document version.
+- Document changes invalidate previous human authorization.
+- Unsupported numerical claims, cross-candidate evidence, missing evidence and
+  malicious job descriptions are rejected.
+
+Defects found and fixed during acceptance:
+
+1. Production resume text included unclaimed employment summaries, degrees and
+   research roles. Claim types `employment_summary`, `degree` and
+   `research_role` were added and are now emitted/validated.
+2. A stale OpenApply skip reason incorrectly said the MCP client was not
+   implemented. The skip now explains that the mocked suite does not start a
+   real MCP process.
+
+Remaining acceptance findings:
+
+- No production orchestrator currently calls `DocumentGenerationService`; the
+  service exists as the production module and is exercised by tests. Wiring it
+  into the application workflow remains future orchestration work.
+- PDF is ASCII-safe: Unicode is preserved in DOCX but non-ASCII PDF characters
+  become `?`. Rich PDF layout and CJK fonts remain outstanding.
+- Candidate validation reports are generated on demand; no dedicated persisted
+  candidate-validation review table/UI exists.
+- DOCX is referenced from the document validation report rather than a
+  separate document-asset table.
+- No real browser/Gmail/employer-account/dashboard integration.
+
+### Exact skipped tests
+
+1. `test_live_gmail_oauth_is_not_enabled` —
+   `Real Gmail OAuth and Email API integration are not implemented (Milestone 5).`
+2. `test_real_openapply_mcp_is_not_started` —
+   `Real OpenApply MCP process is not started in the mocked suite; use the opt-in live test.`
+3. `test_read_only_handshake_and_stats` —
+   `opt-in live OpenApply test not configured`
+
+---
+
 ## P0 remediation update (2026-12-13)
 
 This update records the fixes made after the first audit. The original defects
@@ -82,21 +179,20 @@ remain listed in section 4 with their new status.
 - Existing tests were updated to seed historical submitted rows through an
   explicit test-only SQL helper; production code now enforces the guard.
 
-### Updated test result
+### Updated test result at P0
 
 ```text
-Ran 290 tests in 5.041s
+Ran 226 tests in 3.442s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total | 290 |
-| Passed | 287 |
+| Total | 226 |
+| Passed | 223 |
 | Failed | 0 |
 | Skipped | 3 |
 | Coverage overall | **86%** |
-| Coverage excluding empty interface stubs | **86%** |
 
 ### Defect status after remediation
 
@@ -187,21 +283,20 @@ submission controls or enabling auto-submit.
   reconnection tests, multi-adapter discovery E2E, and skippable opt-in live
   OpenApply smoke test.
 
-### Updated test result
+### Updated test result at Milestone 3
 
 ```text
-Ran 290 tests in 5.041s
-OK (skipped=3)
+Ran 268 tests in 3.979s
+OK (skipped=4)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total | 290 |
-| Passed | 287 |
+| Total | 268 |
+| Passed | 264 |
 | Failed | 0 |
-| Skipped | 3 |
-| Coverage overall | **86%** |
-| Coverage excluding empty interface stubs | **86%** |
+| Skipped | 4 |
+| Coverage overall | **85%** |
 
 The fourth skipped test is the opt-in live OpenApply handshake; it requires an
 explicit MCP path and isolated `OPENAPPLY_HOME`.
@@ -276,8 +371,8 @@ version propagation.
 ### Current result at 4A
 
 ```text
-Ran 290 tests in 5.041s
-OK (skipped=3)
+Ran 280 tests in 4.545s
+OK (skipped=4)
 ```
 
 Coverage: **86%**.
@@ -368,7 +463,7 @@ Coverage: **86%**.
 | CLI | `src/job_agent/main.py` | Implemented for config, init, seed, demo, dedupe, DeepSeek check |
 | Synthetic fixtures | `data/candidate/*`, `data/jobs/*` | Implemented |
 | QA fixtures | `tests/fixtures/qa_discovery_jobs.json` | Added during QA |
-| Tests | `tests/` | 47 test files, 290 tests |
+| Tests | `tests/` | 48 test files, 302 tests |
 
 ### 1.2 Partially implemented modules
 
@@ -400,27 +495,21 @@ Coverage: **86%**.
 
 ### 1.4 Existing tests
 
-47 test files:
+48 test files, including the retained pre-QA tests and the QA, Milestone 3
+adapter/MCP, and Milestone 4 candidate/document/acceptance test files. Key
+additions include:
 
-- Existing pre-QA tests: 17 files, including the retained Phase 0 tests.
-- QA additions: 27 files:
-  - `test_candidate_profile_qa.py`
-  - `test_immigration_qa.py`
-  - `test_qa_fixture_normalization.py`
-  - `test_scoring_ranking_qa.py`
-  - `test_submission_authorization_qa.py`
-  - `test_submission_service_qa.py`
-  - `test_document_validation_contract_qa.py`
-  - `test_application_safety_qa.py`
-  - `test_application_limits_qa.py`
-  - `test_retry_idempotency_qa.py`
-  - `test_document_validation_qa.py`
-  - `test_gmail_mock_qa.py`
-  - `test_openapply_mock_qa.py`
-  - `test_deepseek_sqlite_integration_qa.py`
-  - `test_security_logging_qa.py`
-  - `test_end_to_end_simulation.py`
-  - `test_cli_qa.py`
+- QA core: `test_candidate_profile_qa.py`, `test_immigration_qa.py`,
+  `test_submission_authorization_qa.py`, `test_submission_service_qa.py`,
+  `test_application_limits_qa.py`, `test_retry_idempotency_qa.py`,
+  `test_document_validation_qa.py`, `test_document_validation_contract_qa.py`,
+  `test_gmail_mock_qa.py`, `test_openapply_mock_qa.py`,
+  `test_deepseek_sqlite_integration_qa.py`, `test_security_logging_qa.py`,
+  `test_end_to_end_simulation.py`, `test_cli_qa.py`
+- Milestone 3: OpenApply MCP/adapter tests, one test per discovery adapter,
+  discovery ingestion, multi-adapter E2E, opt-in live OpenApply
+- Milestone 4: `test_candidate_validation_4a.py`,
+  `test_document_generation_4b.py`, `test_m4_acceptance_audit.py`
 
 ### 1.5 External dependencies
 
@@ -573,24 +662,25 @@ cd /Users/kunhu/Projects/job-application-agent
 Result:
 
 ```text
-Ran 290 tests in 5.041s
+Ran 302 tests in 4.629s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total tests | 290 |
-| Passed | 287 |
+| Total tests | 302 |
+| Passed | 299 |
 | Failed | 0 |
 | Skipped | 3 |
 | Errors | 0 |
-| Coverage (overall, branch) | **86%** |
-| Coverage excluding empty interface stubs / `__main__` / accounts init | **86%** |
+| Statement coverage | **89.36%** |
+| Branch coverage | **73.74%** |
+| Combined coverage | **85.88%** |
 
 Skipped tests:
 
 1. `test_live_gmail_oauth_is_not_enabled` — no real Gmail integration or credentials (Milestone 5).
-2. `test_real_openapply_mcp_is_not_started` — opt-in live OpenApply test not configured; read-only MCP client is implemented and mock-tested.
+2. `test_real_openapply_mcp_is_not_started` — the mocked suite does not start a real OpenApply MCP process; use the opt-in live test.
 3. `test_read_only_handshake_and_stats` — opt-in live OpenApply smoke test not configured.
 
 Coverage command:
@@ -780,7 +870,7 @@ PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_deepseek_sqlite_integra
 Expected result:
 
 ```text
-Ran 290 tests in ~5.0s
+Ran 302 tests in ~4.8s
 OK (skipped=3)
 ```
 

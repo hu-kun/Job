@@ -44,7 +44,7 @@ class OpenApplyMockQATests(unittest.TestCase):
     def test_openapply_is_disabled_in_test_configuration(self) -> None:
         self.assertFalse(self.config.settings.openapply.enabled)
 
-    @unittest.skip("Real OpenApply MCP stdio client is not implemented (Milestone 3).")
+    @unittest.skip("Real OpenApply MCP process is not started in the mocked suite; use the opt-in live test.")
     def test_real_openapply_mcp_is_not_started(self) -> None:
         raise AssertionError("Do not start a real OpenApply MCP process in the QA suite.")
 

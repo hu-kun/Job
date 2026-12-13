@@ -26,6 +26,9 @@ _SUPPORTED_TYPES = {
     "skill",
     "education",
     "research",
+    "employment_summary",
+    "degree",
+    "research_role",
 }
 
 
@@ -124,6 +127,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                     "title": item.title,
                     "start": item.start_date,
                     "end": item.end_date or "Present",
+                    "summary": item.summary,
                 },
             )
     for item in candidate.achievements:
@@ -160,7 +164,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 evidence_id=item.id,
                 kind="research",
                 text=" ".join(filter(None, [item.institution, item.role, item.topic, item.description])),
-                fields={"institution": item.institution, "topic": item.topic},
+                fields={"institution": item.institution, "topic": item.topic, "role": item.role},
             )
     return bank
 
@@ -299,4 +303,22 @@ class DocumentValidationService:
                 return result(False, "Research claim must cite a research record.")
             if not any(value and value in claim_norm for value in fields.values()):
                 return result(False, "Research claim does not match the verified research record.")
+        elif claim.claim_type == "employment_summary":
+            if item.kind != "employment":
+                return result(False, "Employment summary must cite an employment record.")
+            summary = fields.get("summary", "")
+            if not summary or summary not in claim_norm:
+                return result(False, "Employment summary does not match the verified employment record.")
+        elif claim.claim_type == "degree":
+            if item.kind != "education":
+                return result(False, "Degree claim must cite an education record.")
+            degree = fields.get("degree", "")
+            if not degree or degree not in claim_norm:
+                return result(False, "Degree claim does not match the verified education record.")
+        elif claim.claim_type == "research_role":
+            if item.kind != "research":
+                return result(False, "Research role claim must cite a research record.")
+            role = fields.get("role", "")
+            if not role or role not in claim_norm:
+                return result(False, "Research role does not match the verified research record.")
         return result(True, "Claim is supported by verified evidence.")

@@ -128,3 +128,23 @@ version propagation.
 reproducible output, unsupported numeric claims, insufficient evidence,
 document version history, candidate-evidence invalidation and document-change
 approval invalidation.
+
+## Milestone 4 acceptance audit tests
+
+`tests/test_m4_acceptance_audit.py` independently verifies:
+
+- evidence ownership across candidates
+- unsupported numerical achievements
+- immutable employment titles/dates during tailoring
+- omission of UNKNOWN facts
+- CONFLICTED fact review
+- missing evidence rejection
+- all-version invalidation after candidate evidence changes
+- human authorization invalidation after document changes
+- historical document/file preservation
+- malicious job-description isolation
+- actual DOCX structure/Unicode and PDF structure
+
+The current suite has 302 discovered tests: 299 passed, 0 failed, 3 skipped.
+Coverage is reported separately: 89.36% statement, 73.74% branch, 85.88%
+combined.
