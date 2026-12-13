@@ -85,18 +85,18 @@ remain listed in section 4 with their new status.
 ### Updated test result
 
 ```text
-Ran 226 tests in 3.430s
+Ran 268 tests in 3.937s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
 | Total | 226 |
-| Passed | 223 |
+| Passed | 264 |
 | Failed | 0 |
-| Skipped | 3 |
-| Coverage overall | **86%** |
-| Coverage excluding empty interface stubs | **88%** |
+| Skipped | 4 |
+| Coverage overall | **85%** |
+| Coverage excluding empty interface stubs | **86%** |
 
 ### Defect status after remediation
 
@@ -108,10 +108,10 @@ OK (skipped=3)
 | D4 no document validator | **Partially fixed** | Production validation contract implemented; production document generator still missing |
 | D5 browser/CAPTCHA/login handoff missing | **Not fixed** | Outcome mapping exists; no Playwright implementation |
 | D6 unprotected SUBMITTED status | **Fixed** | Repository guards, confirmation evidence and service path enforced |
-| D7 OpenApply missing | **Not fixed** | Milestone 3 |
+| D7 OpenApply missing | **Partially fixed** | Read-only MCP client and discovery adapter implemented; application submission not included |
 | D8 Gmail missing | **Not fixed** | Milestone 5 |
 | D9 scheduler/retry missing | **Not fixed** | Authorization recovery tested, but no persistent worker |
-| D10 discovery adapters missing | **Not fixed** | Interfaces/test fakes only |
+| D10 discovery adapters missing | **Partially fixed** | Direct adapters implemented with mock tests; live validation pending |
 | D11–D16 | **Not fixed** | Candidate validation, dedupe review, logging, permission history, encryption, live transport tests |
 | D17–D21 | **Not fixed** | Status naming, Stage A AI cost, optional idempotency, country-code aliases, demo-only CLI |
 
@@ -151,6 +151,93 @@ These are tracked as remaining P1/P2 work, not silently enabled.
 
 ---
 
+## Milestone 3 update (2026-12-13)
+
+Milestone 3 adds discovery and OpenApply integration without changing the
+submission controls or enabling auto-submit.
+
+### Implemented
+
+- Async OpenApply MCP stdio client:
+  - initialization and protocol negotiation
+  - tool discovery and tool-name validation
+  - per-call timeouts
+  - process interruption and explicit reconnection
+  - captured stderr and protocol errors
+  - no submission/profile/pack tools used by the discovery adapter
+- OpenApply discovery adapter using only `search_jobs`, `get_job` and
+  `index_stats`; payload validation before normalization.
+- Discovery adapters:
+  - Greenhouse
+  - Lever (US/EU fallback)
+  - Ashby
+  - Workable
+  - SmartRecruiters
+  - Workday discovery (discovery-only)
+  - Company career pages via public JSON-LD
+  - Chinese-platform user/authorized imports
+  - LinkedIn-assisted user-record imports
+- HTTP abstraction so all adapter tests use injected payloads, not network.
+- `DiscoveryIngestionService` and Python SQLite as authoritative job store.
+- Dedup policy correction:
+  - definite merges only for canonical URL or same source job ID
+  - employer/title/location matches become `AmbiguousGroup` review flags
+  - ambiguous source records remain separate rows and traceable
+  - migration `003_job_source_dedupe_key.sql` changes `dedupe_key` semantics
+- Mock MCP server, adapter unit tests, malformed-response tests, timeout and
+  reconnection tests, multi-adapter discovery E2E, and skippable opt-in live
+  OpenApply smoke test.
+
+### Updated test result
+
+```text
+Ran 268 tests in 3.937s
+OK (skipped=4)
+```
+
+| Metric | Result |
+|---|---:|
+| Total | 268 |
+| Passed | 264 |
+| Failed | 0 |
+| Skipped | 4 |
+| Coverage overall | **85%** |
+| Coverage excluding empty interface stubs | **86%** |
+
+The fourth skipped test is the opt-in live OpenApply handshake; it requires an
+explicit MCP path and isolated `OPENAPPLY_HOME`.
+
+### Remaining defects after Milestone 3
+
+- D1 remains partially fixed: no Playwright/browser submission executor.
+- D5 remains: CAPTCHA/login outcome mapping exists, no browser handoff.
+- D8 Gmail remains unimplemented.
+- D9 persistent scheduler/retry/restart worker remains unimplemented;
+  repository idempotency and OpenApply reconnection are tested.
+- D11–D16 remain: deeper candidate validation, dedup review UX, log redaction,
+  permission history, encryption, live transport tests.
+- Company career pages are JSON-LD only; no arbitrary page scraping.
+- Chinese/LinkedIn adapters are import-only; no unauthorized scraping or
+  browser automation.
+- Workday is discovery-only and never presented as a fill adapter.
+- OpenApply MCP is local/stdio-only; no HTTP transport.
+
+### Commands
+
+```bash
+cd /Users/kunhu/Projects/job-application-agent
+./scripts/run_tests.sh
+./scripts/run_tests_with_coverage.sh
+```
+
+Optional live OpenApply read-only smoke test:
+
+```bash
+OPENAPPLY_LIVE=1 OPENAPPLY_MCP_PATH=/abs/path/to/openapply/dist/mcp.js OPENAPPLY_HOME=/tmp/openapply-qa-home PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_openapply_live_optin -v
+```
+
+---
+
 ## 1. Implementation inventory
 
 ### 1.1 Implemented modules
@@ -180,18 +267,18 @@ These are tracked as remaining P1/P2 work, not silently enabled.
 | CLI | `src/job_agent/main.py` | Implemented for config, init, seed, demo, dedupe, DeepSeek check |
 | Synthetic fixtures | `data/candidate/*`, `data/jobs/*` | Implemented |
 | QA fixtures | `tests/fixtures/qa_discovery_jobs.json` | Added during QA |
-| Tests | `tests/` | 33 test files, 226 tests |
+| Tests | `tests/` | 45 test files, 268 tests |
 
 ### 1.2 Partially implemented modules
 
 | Area | Current state | Gap |
 |---|---|---|
 | Candidate validation | Completeness and verification-status checks only | No email-format, date-order, duplicate-ID, or evidence-quality validation |
-| Discovery | Interfaces plus test fakes only | No Greenhouse, Lever, Ashby, Workday, career-page, LinkedIn-assisted, or Chinese-platform adapter |
+| Discovery | `discovery/adapters/*`, `discovery/ingestion.py` | Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday discovery, career-page JSON-LD, Chinese/LinkedIn import adapters implemented; live validation pending |
 | Documents | Interface only | No resume/cover-letter generation, DOCX/PDF rendering, or claim validator |
 | Gmail | Read-only interface and `emails` table only | No OAuth, Gmail API client, message ingestion, or status update service |
 | Browser automation | Interface and outcome mapping only | No Playwright implementation, form inspection, fill, screenshot, or CAPTCHA/OTP flow |
-| OpenApply | Interface only | No stdio MCP client or tool wiring |
+| OpenApply | `integrations/openapply/mcp_client.py`, `adapter.py` | Read-only MCP stdio client and discovery adapter implemented; no submission/profile tools used |
 | Employer accounts | Interface plus schema only | No account lookup, registration, credential-reference workflow, or handoff |
 | Scheduler/retry | Idempotency primitives only | No persistent worker, retry policy, cooldown scheduler, or restart recovery |
 | Dashboard | Placeholder package only | No UI/API |
@@ -200,8 +287,9 @@ These are tracked as remaining P1/P2 work, not silently enabled.
 
 ### 1.3 Missing modules
 
-- Concrete discovery adapters for all target sources.
-- OpenApply MCP client.
+- Live validation of direct discovery adapters against real boards (opt-in;
+  not run in this audit).
+- Career-page adapters beyond JSON-LD and authorized API integrations.
 - Gmail OAuth and read-only ingestion/classification service.
 - Playwright browser automation and employer account manager.
 - Resume/cover-letter/answer generator and factual claim validator.
@@ -212,10 +300,10 @@ These are tracked as remaining P1/P2 work, not silently enabled.
 
 ### 1.4 Existing tests
 
-33 test files:
+45 test files:
 
 - Existing pre-QA tests: 17 files, including the retained Phase 0 tests.
-- QA additions: 16 files:
+- QA additions: 25 files:
   - `test_candidate_profile_qa.py`
   - `test_immigration_qa.py`
   - `test_qa_fixture_normalization.py`
@@ -385,16 +473,16 @@ cd /Users/kunhu/Projects/job-application-agent
 Result:
 
 ```text
-Ran 226 tests in 3.430s
+Ran 268 tests in 3.937s
 OK (skipped=3)
 ```
 
 | Metric | Result |
 |---|---:|
-| Total tests | 226 |
-| Passed | 223 |
+| Total tests | 268 |
+| Passed | 264 |
 | Failed | 0 |
-| Skipped | 3 |
+| Skipped | 4 |
 | Errors | 0 |
 | Coverage (overall, branch) | **86%** |
 | Coverage excluding empty interface stubs / `__main__` / accounts init | **88%** |
@@ -403,7 +491,7 @@ Skipped tests:
 
 1. `test_unsupported_resume_claims_are_rejected` — production document generator/claim validator is missing (Milestone 4).
 2. `test_live_gmail_oauth_is_not_enabled` — no real Gmail integration or credentials (Milestone 5).
-3. `test_real_openapply_mcp_is_not_started` — no OpenApply MCP client (Milestone 3).
+3. `test_real_openapply_mcp_is_not_started` — opt-in live OpenApply test not configured; read-only MCP client is implemented and mock-tested.
 
 Coverage command:
 
@@ -592,7 +680,7 @@ PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_deepseek_sqlite_integra
 Expected result:
 
 ```text
-Ran 226 tests in ~3.4s
+Ran 268 tests in ~3.9s
 OK (skipped=3)
 ```
 

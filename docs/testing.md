@@ -78,3 +78,38 @@ process and points `OPENAPPLY_HOME` at a temporary directory.
 - No API key exposure.
 - No changes to production database.
 - Policy thresholds and security controls are not weakened for tests.
+
+## Milestone 3 discovery tests
+
+- OpenApply MCP client: `tests/test_openapply_mcp_client_qa.py` with
+  `tests/fixtures/mcp/mock_openapply_server.py`.
+- OpenApply discovery adapter: `tests/test_openapply_discovery_adapter_qa.py`.
+- Adapter unit tests:
+  - `test_greenhouse_adapter_qa.py`
+  - `test_lever_adapter_qa.py`
+  - `test_ashby_adapter_qa.py`
+  - `test_workable_smartrecruiters_adapters_qa.py`
+  - `test_workday_adapter_qa.py`
+  - `test_career_page_adapter_qa.py`
+  - `test_chinese_linkedin_adapters_qa.py`
+- Dedup/ingestion:
+  - `test_deduplication.py`
+  - `test_discovery_ingestion_qa.py`
+  - `test_multi_adapter_discovery_e2e.py`
+
+All adapter tests use injected HTTP/MCP fakes. No network calls are required.
+
+### Optional live OpenApply read-only smoke test
+
+The live test is skipped unless explicitly configured. It calls only
+`initialize`, `tools/list`, `index_stats` and `search_jobs`; it never syncs,
+fills, submits or reads a production profile:
+
+```bash
+OPENAPPLY_LIVE=1 \
+OPENAPPLY_MCP_PATH=/abs/path/to/openapply/dist/mcp.js \
+OPENAPPLY_HOME=/tmp/openapply-qa-home \
+PYTHONPATH=src:. .venv/bin/python -m unittest tests.test_openapply_live_optin -v
+```
+
+Use an isolated `OPENAPPLY_HOME`; do not point it at a production profile.

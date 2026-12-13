@@ -116,10 +116,27 @@ Raw source records enter `discovery/normalization.py`, which:
 - infers employment type, work arrangement, and seniority
 - leaves missing facts as `None`/unknown for downstream review
 
-`discovery/deduplication.py` groups jobs by canonical application URL,
-source + source job identifier, or normalized employer + title + location.
-The primary record keeps a stable ID; missing fields are filled from
-duplicates. Open/direct-ATS/richer records are preferred as primary.
+`discovery/deduplication.py` merges only definite duplicates:
+
+- identical canonical application URL
+- identical source + source job identifier
+
+Employer/title/location matches across different source records are
+**ambiguous**, not definite. They remain separate records and are returned as
+`AmbiguousGroup` review flags. This avoids merging distinct positions at the
+same employer and preserves every source record in SQLite (`Job.raw` retains
+source metadata). Definite merges keep a stable primary ID and fill missing
+fields from duplicates.
+
+`discovery/ingestion.py` persists normalized/unique jobs into Python SQLite.
+OpenApply and direct ATS adapters are discovery inputs; Python remains the
+owner of jobs, candidate facts, eligibility and submission policy.
+
+Concrete adapters live in `discovery/adapters/`: Greenhouse, Lever, Ashby,
+Workable, SmartRecruiters, Workday discovery, company career-page JSON-LD,
+Chinese-platform user exports, and LinkedIn-assisted user records. No adapter
+scrapes LinkedIn, bypasses authentication/CAPTCHA or uses an unofficial
+Chinese-platform API. Workday remains discovery-only.
 
 ## 7. Stage A eligibility
 

@@ -3,7 +3,7 @@
 A local-first, Python-owned job application automation system for **China,
 Singapore, the United States, Canada, and the Netherlands**.
 
-Milestones 1–2 implement:
+Milestones 1–3 implement:
 
 - project configuration and documentation
 - SQLite schema, migrations, and repositories
@@ -15,10 +15,14 @@ Milestones 1–2 implement:
 - job deduplication by URL, source identifier, and employer/title/location
 - DeepSeek API client with injectable transport
 - weighted AI job-fit scoring with explanations and persistence
+- OpenApply MCP stdio client with timeouts, reconnection and validation
+- incrementally implemented discovery adapters
+- definite/ambiguous job deduplication with source traceability
+- DiscoveryIngestionService with Python SQLite as the authoritative job store
 - synthetic candidate, job, and score fixtures
-- unit tests
+- unit and integration tests
 
-It does **not** connect to OpenApply, use Playwright, access Gmail, create
+It does **not** use Playwright for application forms, access Gmail, create
 employer accounts, or submit real applications. The DeepSeek client is
 implemented but disabled by default and requires an explicit API key.
 
@@ -204,6 +208,40 @@ A review result still gets an AI score for the human reviewer but is marked as
 not passing Stage A. Scores persist with model, prompt version, timestamp,
 subscores, explanation, and job-description snapshot.
 
+### Discovery and OpenApply integration
+
+`src/job_agent/integrations/openapply/mcp_client.py` implements an async MCP
+stdio client with initialization, tool discovery, per-call timeouts,
+connection-error handling, process termination and explicit reconnection. It
+validates tool names before invocation and captures stderr.
+
+`src/job_agent/integrations/openapply/adapter.py` uses only read-only
+OpenApply tools: `search_jobs`, `get_job` and `index_stats`. It never calls
+profile, pack, fill, submit or dashboard tools. OpenApply is treated as an
+external discovery source; Python owns normalization, candidate data,
+immigration rules and submission policy.
+
+Discovery adapters:
+
+- Greenhouse public board API
+- Lever public postings API with US/EU fallback
+- Ashby public job-board API
+- Workable public widget API
+- SmartRecruiters public postings API
+- Workday public CXS discovery (discovery-only; forms still unsupported)
+- Company career pages via public JSON-LD `JobPosting` data
+- Chinese recruitment platforms via user-provided/authorized exports only
+- LinkedIn-assisted discovery via user-provided records only
+
+No adapter scrapes LinkedIn, bypasses authentication/CAPTCHA or uses an
+unofficial Chinese-platform API.
+
+`discovery/ingestion.py` persists normalized jobs in Python SQLite. Definite
+duplicates are merged only for identical canonical application URLs or
+same-source job identifiers. Employer/title/location matches across different
+source records are returned as ambiguous review groups and remain separate
+source records. Original source metadata is preserved in `Job.raw`.
+
 ### Submission policy
 
 An application is eligible only when all configured conditions pass. In
@@ -289,9 +327,12 @@ browser submissions.
 ## Current limitations
 
 - DeepSeek is implemented but disabled by default and has no live API test.
-- No OpenApply MCP client implementation.
-- Concrete discovery adapters (Greenhouse/Lever/Ashby/Workday/career pages/
-  LinkedIn-assisted/Chinese platforms) are still interfaces only.
+- OpenApply MCP client and read-only discovery adapters are implemented; a
+  live opt-in smoke test exists but is not part of the default suite.
+- Company career pages are JSON-LD only; arbitrary career-page scraping is not
+  attempted.
+- Chinese-platform and LinkedIn-assisted adapters ingest user-provided records
+  only; no unauthorized scraping.
 - No document generation; fixtures only.
 - No Gmail OAuth.
 - No employer account registration.
@@ -307,6 +348,5 @@ browser submissions.
 
 ## Next milestone
 
-Milestone 3: inspect OpenApply's actual MCP interface, implement the Python MCP
-client, connect discovery/application tracking, and test with synthetic data
-and non-submitting workflows.
+Milestone 4: document generation, resume tailoring and application-answer
+generation with the production claim validator.

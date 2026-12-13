@@ -93,3 +93,17 @@ Remaining security boundaries: human approval source is a caller-supplied
 allowlisted string, not an authenticated UI/CLI identity; authorization and
 submission audit writes are not yet in one transaction; no production browser,
 OpenApply, Gmail, employer-account or document-generator implementation yet.
+
+## Milestone 3 discovery controls
+
+- OpenApply MCP client is stdio-only and local-process based.
+- Discovery uses only read-only OpenApply tools; no submit/profile/pack tools.
+- Tool names are validated before invocation.
+- Per-call timeouts close the stream to avoid protocol desynchronization.
+- Explicit reconnect is available after process termination.
+- Adapters validate payloads before normalization/persistence.
+- No LinkedIn scraping, browser automation, login or CAPTCHA bypass.
+- Chinese-platform and LinkedIn-assisted adapters accept user-provided records.
+- Career-page adapter reads public JSON-LD from user-supplied URLs only.
+- OpenApply and direct adapters do not authorize submissions; all existing
+  submission controls remain in force.

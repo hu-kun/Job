@@ -203,3 +203,37 @@ success records.
 
 **Trade-off:** Test fixtures that model historical submissions use an explicit
 test-only SQL seed helper; production paths cannot bypass the guard.
+
+## ADR-020: OpenApply is a read-only discovery integration
+
+**Decision:** The OpenApply MCP client uses only `search_jobs`, `get_job` and
+`index_stats` for Milestone 3. It never calls profile, pack, fill, submit or
+dashboard tools.
+
+**Why:** OpenApply must not own candidate data, immigration rules or submission
+authorization. Python's SQLite database is authoritative.
+
+**Trade-off:** Application form automation remains a later integration step.
+
+## ADR-021: Ambiguous job matches are flagged, not merged
+
+**Decision:** Only canonical application URL or same-source job identifier
+matches merge automatically. Employer/title/location matches across different
+source records become `AmbiguousGroup` review items and remain separate rows.
+
+**Why:** Distinct positions at the same employer must not be silently merged,
+and original source records must remain traceable.
+
+**Trade-off:** More records require human dedup review, but fewer false merges.
+
+## ADR-022: No unauthorized portal scraping
+
+**Decision:** Chinese-platform and LinkedIn-assisted adapters ingest
+user-provided or authorized-export records only. Career-page discovery reads
+public JSON-LD from user-supplied URLs and does not crawl links.
+
+**Why:** Respect platform terms, authentication boundaries and anti-scraping
+protections.
+
+**Trade-off:** Long-tail coverage is manual until an authorized official API is
+integrated.
