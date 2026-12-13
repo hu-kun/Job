@@ -1,0 +1,147 @@
+# Market configuration and placeholder immigration rules.
+#
+# These rules are deliberately incomplete. Unknown is represented as null or
+# "unknown", never as false. The eligibility engine must return review_required
+# rather than making a legal conclusion from a placeholder.
+#
+# Update this file independently of application code when legal guidance is
+# available. Bump rules_version when the rules change.
+
+version: 1
+rules_version: placeholder-2026-12-13
+
+markets:
+  CN:
+    name: China
+    country_code: CN
+    currency: CNY
+    salary_period_convention: month
+    page_size: A4
+    timezone: Asia/Shanghai
+    languages: [zh-CN, en]
+    discovery_sources:
+      - openapply
+      - company_careers
+      - linkedin_assisted
+      - chinese_platforms
+    application_ats: [greenhouse, lever, ashby]
+    discovery_only_ats: [workday, linkedin]
+    local_platforms:
+      - 51job
+      - BOSS Zhipin
+      - Liepin
+      - Lagou
+      - Moka
+      - Beisen
+    immigration_rules:
+      version: placeholder-2026-12-13
+      employer_sponsorship_supported: null
+      work_permit_eligibility: unknown
+      human_review_required: true
+      notes: "Placeholder only. Chinese work-permit rules require legal review; do not infer eligibility from residence."
+    human_review_required: true
+
+  SG:
+    name: Singapore
+    country_code: SG
+    currency: SGD
+    salary_period_convention: month
+    page_size: A4
+    timezone: Asia/Singapore
+    languages: [en, zh]
+    discovery_sources:
+      - openapply
+      - company_careers
+      - linkedin_assisted
+    application_ats: [greenhouse, lever, ashby]
+    discovery_only_ats: [workday, workable, smartrecruiters, recruitee, linkedin]
+    local_platforms:
+      - MyCareersFuture
+      - JobStreet
+      - Glints
+      - LinkedIn
+    immigration_rules:
+      version: placeholder-2026-12-13
+      employer_sponsorship_supported: null
+      work_permit_eligibility: unknown
+      human_review_required: true
+      notes: "Placeholder only. Employment Pass/S Pass eligibility, COMPASS, and employer sponsorship require current MOM guidance."
+    human_review_required: true
+
+  US:
+    name: United States
+    country_code: US
+    currency: USD
+    salary_period_convention: year
+    page_size: Letter
+    timezone: America/New_York
+    languages: [en]
+    discovery_sources:
+      - openapply
+      - company_careers
+      - linkedin_assisted
+    application_ats: [greenhouse, lever, ashby]
+    discovery_only_ats: [workday, workable, smartrecruiters, recruitee, linkedin]
+    local_platforms:
+      - LinkedIn
+      - Indeed
+    immigration_rules:
+      version: placeholder-2026-12-13
+      employer_sponsorship_supported: null
+      work_permit_eligibility: unknown
+      human_review_required: true
+      notes: "Placeholder only. H-1B transfer, prevailing wage, and employer sponsorship require legal/immigration review."
+    human_review_required: true
+
+  CA:
+    name: Canada
+    country_code: CA
+    currency: CAD
+    salary_period_convention: year
+    page_size: Letter
+    timezone: America/Toronto
+    languages: [en, fr]
+    discovery_sources:
+      - openapply
+      - company_careers
+      - linkedin_assisted
+    application_ats: [greenhouse, lever, ashby]
+    discovery_only_ats: [workday, workable, smartrecruiters, recruitee, linkedin]
+    local_platforms:
+      - Job Bank
+      - LinkedIn
+      - Indeed
+    immigration_rules:
+      version: placeholder-2026-12-13
+      employer_sponsorship_supported: null
+      work_permit_eligibility: unknown
+      human_review_required: true
+      notes: "Placeholder only. Work-permit and LMIA rules require legal review; do not infer from province codes."
+    human_review_required: true
+
+  NL:
+    name: Netherlands
+    country_code: NL
+    currency: EUR
+    salary_period_convention: year
+    page_size: A4
+    timezone: Europe/Amsterdam
+    languages: [nl, en]
+    discovery_sources:
+      - openapply
+      - company_careers
+      - linkedin_assisted
+    application_ats: [greenhouse, lever, ashby]
+    discovery_only_ats: [workday, workable, smartrecruiters, recruitee, linkedin]
+    local_platforms:
+      - Nationale Vacaturebank
+      - Werk.nl
+      - LinkedIn
+      - Indeed
+    immigration_rules:
+      version: placeholder-2026-12-13
+      employer_sponsorship_supported: null
+      work_permit_eligibility: unknown
+      human_review_required: true
+      notes: "Placeholder only. Highly skilled migrant/30% ruling and employer sponsorship require legal review."
+    human_review_required: true

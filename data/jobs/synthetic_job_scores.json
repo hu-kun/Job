@@ -1,0 +1,138 @@
+{
+  "fixture": "synthetic",
+  "note": "Synthetic AI scores for tests only. Scores never authorize a submission.",
+  "scores": [
+    {
+      "job_id": "job_sg_data_001",
+      "stage_b_score": 91,
+      "subscores": {"technical_skills": 95, "role_responsibilities": 92, "seniority": 88, "compensation": 90, "location": 85, "industry_company": 86},
+      "explanation": "Synthetic: strong Python/SQL/Airflow/dbt match and a senior data platform role in Singapore.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting: build batch and streaming pipelines with Python, SQL, Airflow, dbt, and Spark for a fictional analytics platform.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_sg_data_dup_001",
+      "stage_b_score": 91,
+      "subscores": {"technical_skills": 95, "role_responsibilities": 92, "seniority": 88, "compensation": 90, "location": 85, "industry_company": 86},
+      "explanation": "Synthetic duplicate score for deduplication tests.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic duplicate of the same role discovered through a second source.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_us_tpm_001",
+      "stage_b_score": 88,
+      "subscores": {"technical_skills": 84, "role_responsibilities": 93, "seniority": 88, "compensation": 90, "location": 85, "industry_company": 84},
+      "explanation": "Synthetic: strong technical product management match with data platform discovery and roadmap work.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting: own a data platform roadmap, run discovery with internal customers, and translate analytics needs into product requirements.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_ca_tpgm_001",
+      "stage_b_score": 86,
+      "subscores": {"technical_skills": 80, "role_responsibilities": 90, "seniority": 88, "compensation": 84, "location": 82, "industry_company": 86},
+      "explanation": "Synthetic: strong program management fit for a multi-team data platform program.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting: coordinate a multi-team data platform program, manage dependencies, and report delivery metrics.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_cn_data_001",
+      "stage_b_score": 82,
+      "subscores": {"technical_skills": 90, "role_responsibilities": 85, "seniority": 75, "compensation": 78, "location": 90, "industry_company": 80},
+      "explanation": "Synthetic: good technical fit, but mid-level seniority and Workday platform require review.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting: build data pipelines and warehouse models for a fictional China-based analytics team.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_nl_tpm_001",
+      "stage_b_score": 70,
+      "subscores": {"technical_skills": 78, "role_responsibilities": 82, "seniority": 80, "compensation": 62, "location": 70, "industry_company": 72},
+      "explanation": "Synthetic: relevant role, but compensation and location fit put it at the review boundary.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting: product management for a European data platform, with discovery, analytics, and stakeholder work.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_us_data_excluded_001",
+      "stage_b_score": 95,
+      "subscores": {"technical_skills": 96, "role_responsibilities": 95, "seniority": 90, "compensation": 96, "location": 88, "industry_company": 90},
+      "explanation": "Synthetic high score, but the employer is on the exclusion list.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting at an employer on the exclusion list.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_sg_data_closed_001",
+      "stage_b_score": 95,
+      "subscores": {"technical_skills": 96, "role_responsibilities": 95, "seniority": 90, "compensation": 96, "location": 88, "industry_company": 90},
+      "explanation": "Synthetic high score, but the job is no longer open.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting that is no longer open.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_us_tpm_unsupported_001",
+      "stage_b_score": 95,
+      "subscores": {"technical_skills": 90, "role_responsibilities": 96, "seniority": 92, "compensation": 94, "location": 90, "industry_company": 88},
+      "explanation": "Synthetic high score, but the application platform is not fully supported.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting on an unsupported application platform.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_us_data_low_salary_001",
+      "stage_b_score": 90,
+      "subscores": {"technical_skills": 92, "role_responsibilities": 90, "seniority": 82, "compensation": 40, "location": 88, "industry_company": 84},
+      "explanation": "Synthetic: strong role fit, but salary is below the US target.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting with a salary below the candidate's US target.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_ca_data_001",
+      "stage_b_score": 84,
+      "subscores": {"technical_skills": 90, "role_responsibilities": 84, "seniority": 80, "compensation": 80, "location": 82, "industry_company": 82},
+      "explanation": "Synthetic: good technical fit, but employer sponsorship is unknown and the score is at the review boundary.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting with unknown employer sponsorship availability.",
+      "stage_a_passed": null
+    },
+    {
+      "job_id": "job_nl_data_001",
+      "stage_b_score": 87,
+      "subscores": {"technical_skills": 92, "role_responsibilities": 86, "seniority": 85, "compensation": 78, "location": 82, "industry_company": 84},
+      "explanation": "Synthetic: strong data engineering match in the Netherlands.",
+      "scoring_model": "synthetic-model-v1",
+      "prompt_version": "synthetic-prompt-v1",
+      "scored_at": "2026-12-13T00:00:00Z",
+      "job_description_snapshot": "Synthetic posting for a Netherlands data engineering role with Python, SQL, dbt, and Airflow.",
+      "stage_a_passed": null
+    }
+  ]
+}

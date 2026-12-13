@@ -1,0 +1,114 @@
+# Decisions and trade-offs
+
+## ADR-001: Python owns the workflow
+
+**Decision:** All orchestration, persistence, eligibility, and submission
+authorization are Python code.
+
+**Why:** Claude Code is a development tool and may not be present at runtime.
+DeepSeek is an inference service. OpenApply is an integration.
+
+**Trade-off:** More Python code to maintain, but predictable behavior and
+testability.
+
+## ADR-002: DeepSeek never authorizes submissions
+
+**Decision:** DeepSeek may score jobs and draft text. The deterministic policy
+engine reads persisted facts and decides.
+
+**Why:** Legal, eligibility, and submission decisions must be reproducible and
+auditable. An LLM cannot be the authority for immigration or final approval.
+
+**Trade-off:** The AI cannot resolve ambiguous cases automatically; those go to
+human review.
+
+## ADR-003: Unknown immigration values are `None`, not `False`
+
+**Decision:** Nullable booleans and nullable enums for citizenship, residence,
+authorization, permit eligibility, and sponsorship.
+
+**Why:** A missing value is not a negative legal conclusion. Defaulting to
+`False` would silently reject or misrepresent candidates.
+
+**Trade-off:** More `review_required` outcomes until data is verified.
+
+## ADR-004: Placeholder immigration rules force review
+
+**Decision:** All five market rule sets initially use `unknown`/`null` and
+`human_review_required: true`.
+
+**Why:** The requirements prohibit unsupported immigration assumptions. Rules
+will be updated independently of code after legal review.
+
+**Trade-off:** Fewer automatically eligible applications in Milestone 1. This
+is intentional.
+
+## ADR-005: Supervised mode first
+
+**Decision:** `mode: supervised`, `auto_submit_enabled: false`.
+
+**Why:** Selective autonomy must be proven before enabling. Human review is the
+default for exceptions and high-impact decisions.
+
+**Trade-off:** Throughput is lower until the user explicitly enables selective
+mode.
+
+## ADR-006: SQLite with repository protocols
+
+**Decision:** SQLite for local-first persistence, migrations in SQL files, and
+thin repositories behind protocols.
+
+**Why:** No server dependency, simple backup, easy local inspection, and
+replaceable storage later.
+
+**Trade-off:** Single-machine concurrency; no multi-user/server mode.
+
+## ADR-007: Documents on disk, metadata in SQLite
+
+**Decision:** Generated DOCX/PDF files live under `data/documents/`, with path
+and content hash in SQLite.
+
+**Why:** Keep the database small and documents inspectable.
+
+**Trade-off:** Backups must include both the database and document directory.
+
+## ADR-008: Gmail read-only and Keychain references
+
+**Decision:** Read-only Gmail scopes initially. Credential references point to
+macOS Keychain; no passwords in SQLite or JSON.
+
+**Why:** Reduces blast radius and prevents plaintext credential storage.
+
+**Trade-off:** Sending recruiter email is a later, explicitly authorized
+feature.
+
+## ADR-009: Workday and LinkedIn are not fully supported application adapters
+
+**Decision:** Greenhouse, Lever, and Ashby are the initial fully supported
+application adapters. Workday and LinkedIn are discovery/manual platforms.
+
+**Why:** Workday uses per-employer accounts and multi-page wizards; LinkedIn
+Easy Apply is not a reliable public application API. Representing them as fully
+supported would be false.
+
+**Trade-off:** More manual handoffs for those employers.
+
+## ADR-010: Conservative rate-limit placeholders
+
+**Decision:** Monthly limit is fixed at 300. Daily, per-employer, cooldown, and
+spacing limits are conservative placeholders.
+
+**Why:** The requirements specify the monthly ceiling but not the final daily
+policy. Starting low avoids accidental bursts.
+
+**Trade-off:** The user must confirm final limits before enabling selective
+autonomy.
+
+## ADR-011: Synthetic fixtures only in Milestone 1
+
+**Decision:** No real candidate data is loaded. All names, employers, URLs,
+metrics, and dates are fabricated.
+
+**Why:** Development must not expose production OpenApply data or real PII.
+
+**Trade-off:** Real-world parser and data-quality issues are not exercised yet.

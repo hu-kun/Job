@@ -1,0 +1,73 @@
+# General application settings.
+# This file contains no secrets. API keys and OAuth credentials come from the
+# environment or macOS Keychain in later milestones.
+
+app:
+  name: job-agent
+  environment: development
+  timezone: Asia/Shanghai
+  log_level: INFO
+
+paths:
+  data_dir: data
+  candidate_dir: data/candidate
+  document_dir: data/documents
+  generated_dir: data/generated
+  database_path: data/job_agent.sqlite3
+  log_dir: data/logs
+
+fixtures:
+  candidate: data/candidate/synthetic_candidate.json
+  jobs: data/jobs/synthetic_jobs.json
+  job_scores: data/jobs/synthetic_job_scores.json
+
+openapply:
+  enabled: false
+  mcp_command: node
+  mcp_entrypoint: ../openapply/dist/mcp.js
+  home: data/openapply-home
+  headless: false
+
+deepseek:
+  enabled: false
+  base_url: https://api.deepseek.com
+  model: deepseek-chat
+  api_key_env: DEEPSEEK_API_KEY
+  # AI is an evaluator/writer, never the submission authorizer.
+  allow_submission_authorization: false
+
+gmail:
+  enabled: false
+  scopes:
+    - https://www.googleapis.com/auth/gmail.readonly
+  token_store: macos_keychain
+  keychain_service: job-agent-gmail
+  access_mode: read_only
+  auto_delete_messages: false
+  auto_send_messages: false
+  verify_sender_domains: true
+
+browser:
+  engine: playwright
+  headless: false
+  visible_sessions: true
+  profile_dir: data/browser-profile
+  captcha_bypass: false
+
+dashboard:
+  host: 127.0.0.1
+  port: 8765
+  public: false
+
+limits:
+  # Business constraint from the requirements.
+  monthly_submissions: 300
+  # Target discovery capacity, not a submission target.
+  discovery_capacity_per_month: 3000
+
+features:
+  # Selective autonomy is available in the architecture but disabled initially.
+  selective_autonomy: false
+  supervised_mode: true
+  # No artificial minimum submission target.
+  minimum_submissions: 0

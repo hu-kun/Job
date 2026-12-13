@@ -1,0 +1,66 @@
+# Deterministic submission policy.
+#
+# This file is the source of truth for submission authorization. The AI model
+# may provide a score, but it can never authorize a submission. The policy
+# engine reads these values and returns a deterministic decision.
+#
+# Daily, per-employer, and cooldown values are conservative PLACEHOLDERS until
+# the user confirms final operating limits.
+
+version: 1
+mode: supervised            # supervised | selective_auto
+auto_submit_enabled: false  # must also be true, with mode selective_auto, for automatic submission
+explicit_authorization_required: true
+
+score:
+  review_min: 70
+  auto_submit_min: 85
+  high_priority_min: 93
+
+limits:
+  monthly: 300              # business requirement
+  daily: 15                 # PLACEHOLDER: ~300 / 20 working days
+  per_employer_daily: 1     # PLACEHOLDER
+  per_employer_cooldown_days: 30  # PLACEHOLDER
+  min_seconds_between_submissions: 60  # PLACEHOLDER
+
+ats:
+  permitted:
+    - greenhouse
+    - lever
+    - ashby
+  denied:
+    - workday
+    - linkedin
+    - indeed
+    - taleo
+    - icims
+    - smartrecruiters
+    - workable
+    - recruitee
+    - other
+
+requirements:
+  job_open: true
+  hard_eligibility_passed: true
+  candidate_profile_complete: true
+  candidate_information_verified: true
+  documents_factually_validated: true
+  duplicate_check: true
+  employer_permitted: true
+  mandatory_answers_verified: true
+  within_monthly_limit: true
+  within_daily_and_employer_limits: true
+
+review_categories:
+  - ambiguous_question
+  - unverified_information
+  - immigration_uncertainty
+  - salary_negotiation
+  - criminal_history
+  - demographic
+  - unsupported_ats
+  - captcha_otp
+  - unexpected_form_behavior
+  - score_review
+  - explicit_authorization

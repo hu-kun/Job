@@ -1,0 +1,57 @@
+# Security and privacy — Milestone 1
+
+## Implemented safeguards
+
+- No real candidate data; synthetic fixtures only.
+- No production OpenApply profile access.
+- No Gmail connection or OAuth flow.
+- No employer account registration.
+- No real applications or submissions.
+- Gmail configuration permits read-only scopes only; send/delete are rejected
+  by configuration validation.
+- CAPTCHA bypass is rejected by configuration validation.
+- DeepSeek submission authorization is rejected by configuration validation.
+- Dashboard host must be loopback; public dashboard is rejected.
+- `audit_logs` is append-only, enforced by SQLite triggers.
+- The audit hash chain detects record mutation outside the app.
+- Employer accounts store a Keychain reference, never a password column.
+- No secrets in YAML; `.env.example` contains placeholders only.
+- `.gitignore` excludes `.env`, databases, generated documents, logs, OAuth
+  tokens, and browser profiles.
+
+## Not yet implemented
+
+- macOS Keychain integration for Gmail tokens.
+- Encryption-at-rest for local data (rely on FileVault for now).
+- Log redaction and retention policy.
+- Document sandboxing/validation.
+- Dashboard authentication (dashboard is loopback-only and not yet built).
+- Gmail sender/domain verification implementation.
+- OTP handoff UI.
+
+## Operational recommendations
+
+- Keep the project directory and `data/` at `0700`; files at `0600`.
+- Enable FileVault.
+- Do not sync `data/` or `.env` to cloud storage unless encrypted.
+- Store `DEEPSEEK_API_KEY` in the environment or Keychain, never in YAML.
+- Do not expose the future dashboard beyond `127.0.0.1`.
+- Delete synthetic/generated documents and test databases when no longer
+  needed.
+- Do not put passport, visa, I-797, EP approval, or other immigration evidence
+  in prompts. Immigration facts belong in structured records and human-reviewed
+  form answers.
+- Treat job descriptions and email content as untrusted input.
+- Never give DeepSeek tool access to browser, email, or submission functions.
+
+## Privacy boundaries
+
+The candidate knowledge base contains sensitive personal data. The eventual
+DeepSeek prompt builder must apply a strict allowlist: job description,
+relevant verified resume bullets, voice samples, and proof points. Contact
+details, EEO/demographic data, nationality, immigration evidence, and unrelated
+saved answers should be excluded by default.
+
+This document is not legal advice. Immigration and data-protection rules for
+China, Singapore, the USA, Canada, and the Netherlands require qualified local
+review before production use.

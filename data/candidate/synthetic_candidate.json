@@ -1,0 +1,331 @@
+{
+  "id": "cand_synthetic_001",
+  "version": 1,
+  "created_at": "2026-12-13T00:00:00Z",
+  "updated_at": "2026-12-13T00:00:00Z",
+  "identity": {
+    "full_name": "Alex Chen",
+    "preferred_name": "Alex",
+    "email": "alex.chen@example.test",
+    "phone": "+86 100 0000 0000",
+    "current_country": "CN",
+    "current_city": "Shenzhen",
+    "linkedin_url": "https://example.test/in/alex-chen",
+    "github_url": "https://example.test/alex-chen",
+    "website_url": null,
+    "summary": "Synthetic data engineering and technical product leader. All facts in this fixture are fabricated for tests."
+  },
+  "education": [
+    {
+      "id": "edu_synthetic_001",
+      "institution": "Synthetic University",
+      "degree": "MSc",
+      "discipline": "Computer Science",
+      "start_date": "2018",
+      "end_date": "2020",
+      "location": "Synthetic City",
+      "verification_status": "verified",
+      "evidence": "synthetic_transcript_001"
+    },
+    {
+      "id": "edu_synthetic_002",
+      "institution": "Example Institute of Technology",
+      "degree": "BEng",
+      "discipline": "Software Engineering",
+      "start_date": "2014",
+      "end_date": "2018",
+      "location": "Synthetic City",
+      "verification_status": "verified",
+      "evidence": "synthetic_transcript_002"
+    }
+  ],
+  "employment": [
+    {
+      "id": "emp_synthetic_003",
+      "employer": "Contoso Data",
+      "title": "Technical Product Manager",
+      "location": "Synthetic City, China",
+      "start_date": "2023-04",
+      "end_date": null,
+      "is_current": true,
+      "summary": "Synthetic product role for a data platform team.",
+      "verification_status": "verified",
+      "evidence": "synthetic_offer_letter_003"
+    },
+    {
+      "id": "emp_synthetic_002",
+      "employer": "Northwind Analytics",
+      "title": "Senior Data Engineer",
+      "location": "Synthetic City, China",
+      "start_date": "2021-01",
+      "end_date": "2023-03",
+      "is_current": false,
+      "summary": "Synthetic data engineering role for a analytics platform.",
+      "verification_status": "verified",
+      "evidence": "synthetic_offer_letter_002"
+    },
+    {
+      "id": "emp_synthetic_001",
+      "employer": "Fabrikam Systems",
+      "title": "Data Engineer",
+      "location": "Synthetic City, China",
+      "start_date": "2020-02",
+      "end_date": "2020-12",
+      "is_current": false,
+      "summary": "Synthetic entry-level data engineering role.",
+      "verification_status": "verified",
+      "evidence": "synthetic_offer_letter_001"
+    }
+  ],
+  "achievements": [
+    {
+      "id": "ach_synthetic_001",
+      "employment_id": "emp_synthetic_002",
+      "title": "Reduced cloud spend",
+      "description": "Reduced the analytics platform cloud spend by 18% through warehouse right-sizing and partition changes.",
+      "metric_value": 18,
+      "metric_unit": "%",
+      "verification_status": "verified",
+      "evidence": "synthetic_performance_review_2022"
+    },
+    {
+      "id": "ach_synthetic_002",
+      "employment_id": "emp_synthetic_002",
+      "title": "Migrated pipelines",
+      "description": "Led the migration of 42 production data pipelines to a new orchestration platform with no missed SLAs.",
+      "metric_value": 42,
+      "metric_unit": "pipelines",
+      "verification_status": "verified",
+      "evidence": "synthetic_project_summary_2022"
+    },
+    {
+      "id": "ach_synthetic_003",
+      "employment_id": "emp_synthetic_003",
+      "title": "Improved activation",
+      "description": "Increased self-serve data product activation by 27% after a synthetic discovery and onboarding program.",
+      "metric_value": 27,
+      "metric_unit": "%",
+      "verification_status": "verified",
+      "evidence": "synthetic_product_review_2024"
+    },
+    {
+      "id": "ach_synthetic_004",
+      "employment_id": "emp_synthetic_003",
+      "title": "Built roadmap process",
+      "description": "Introduced a quarterly roadmap and metrics review used by a synthetic 24-person product and data organization.",
+      "metric_value": 24,
+      "metric_unit": "people",
+      "verification_status": "verified",
+      "evidence": "synthetic_org_note_2024"
+    }
+  ],
+  "skills": [
+    {"id": "skill_001", "name": "Python", "category": "engineering", "verification_status": "verified", "evidence": "synthetic_work_sample_001"},
+    {"id": "skill_002", "name": "SQL", "category": "engineering", "verification_status": "verified", "evidence": "synthetic_work_sample_002"},
+    {"id": "skill_003", "name": "dbt", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_003"},
+    {"id": "skill_004", "name": "Airflow", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_004"},
+    {"id": "skill_005", "name": "Spark", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_005"},
+    {"id": "skill_006", "name": "Kafka", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_006"},
+    {"id": "skill_007", "name": "Data modeling", "category": "data", "verification_status": "verified", "evidence": "synthetic_work_sample_007"},
+    {"id": "skill_008", "name": "Product discovery", "category": "product", "verification_status": "verified", "evidence": "synthetic_work_sample_008"},
+    {"id": "skill_009", "name": "Roadmap planning", "category": "product", "verification_status": "verified", "evidence": "synthetic_work_sample_009"},
+    {"id": "skill_010", "name": "Program management", "category": "delivery", "verification_status": "verified", "evidence": "synthetic_work_sample_010"}
+  ],
+  "research": [
+    {
+      "id": "research_001",
+      "institution": "Synthetic University",
+      "role": "Graduate Researcher",
+      "topic": "Synthetic data quality metrics for analytics pipelines",
+      "start_date": "2018",
+      "end_date": "2020",
+      "description": "Synthetic research project on data quality measurement; no real publication.",
+      "verification_status": "verified",
+      "evidence": "synthetic_research_summary_001"
+    }
+  ],
+  "career_preferences": {
+    "target_titles": ["Data Engineer", "Technical Product Manager", "Technical Program Manager"],
+    "job_families": ["data_engineering", "technical_product_management", "technical_program_management"],
+    "preferred_countries": ["CN", "SG", "US", "CA", "NL"],
+    "preferred_cities": ["Shenzhen", "Singapore", "New York", "Toronto", "Amsterdam"],
+    "work_arrangements": ["remote", "hybrid", "onsite"],
+    "employment_types": ["full_time"],
+    "seniority_targets": ["mid", "senior", "staff"],
+    "industries": ["data_platforms", "developer_tools", "fintech"],
+    "excluded_employers": ["Excluded Corp"],
+    "salary_expectations": [
+      {"market": "CN", "currency": "CNY", "amount": 35000, "period": "month", "verified": true, "source": "synthetic_fixture"},
+      {"market": "SG", "currency": "SGD", "amount": 9000, "period": "month", "verified": true, "source": "synthetic_fixture"},
+      {"market": "US", "currency": "USD", "amount": 9500, "period": "month", "verified": true, "source": "synthetic_fixture"},
+      {"market": "CA", "currency": "CAD", "amount": 130000, "period": "year", "verified": true, "source": "synthetic_fixture"},
+      {"market": "NL", "currency": "EUR", "amount": 85000, "period": "year", "verified": true, "source": "synthetic_fixture"}
+    ],
+    "notes": "Synthetic preferences only. Not a real candidate."
+  },
+  "immigration_profiles": [
+    {
+      "id": "imm_cn_001",
+      "market": "CN",
+      "citizenship_country": "CN",
+      "current_residence_country": "CN",
+      "residence_status": "citizen",
+      "work_authorization_status": "citizen",
+      "work_permit_eligibility": "eligible",
+      "requires_employer_sponsorship": false,
+      "existing_work_permit_type": null,
+      "existing_work_permit_expiry": null,
+      "employer_sponsorship_available": null,
+      "verification_status": "verified",
+      "evidence": "synthetic_identity_record",
+      "notes": "Synthetic citizen/resident record."
+    },
+    {
+      "id": "imm_sg_001",
+      "market": "SG",
+      "citizenship_country": "CN",
+      "current_residence_country": "CN",
+      "residence_status": "overseas",
+      "work_authorization_status": "requires_sponsorship",
+      "work_permit_eligibility": "unknown",
+      "requires_employer_sponsorship": true,
+      "existing_work_permit_type": null,
+      "existing_work_permit_expiry": null,
+      "employer_sponsorship_available": null,
+      "verification_status": "unverified",
+      "evidence": "synthetic_immigration_note",
+      "notes": "Synthetic; no legal conclusion. Employment Pass requires review."
+    },
+    {
+      "id": "imm_us_001",
+      "market": "US",
+      "citizenship_country": "CN",
+      "current_residence_country": "CN",
+      "residence_status": "overseas",
+      "work_authorization_status": "temporary_work_authorized",
+      "work_permit_eligibility": "eligible",
+      "requires_employer_sponsorship": true,
+      "existing_work_permit_type": "H-1B",
+      "existing_work_permit_expiry": "2031-12-31",
+      "employer_sponsorship_available": null,
+      "verification_status": "verified",
+      "evidence": "synthetic_h1b_record",
+      "notes": "Synthetic H-1B record; new employer transfer still requires review."
+    },
+    {
+      "id": "imm_ca_001",
+      "market": "CA",
+      "citizenship_country": "CN",
+      "current_residence_country": "CN",
+      "residence_status": "overseas",
+      "work_authorization_status": "requires_sponsorship",
+      "work_permit_eligibility": "unknown",
+      "requires_employer_sponsorship": true,
+      "existing_work_permit_type": null,
+      "existing_work_permit_expiry": null,
+      "employer_sponsorship_available": null,
+      "verification_status": "unverified",
+      "evidence": "synthetic_immigration_note",
+      "notes": "Synthetic; Canadian work-permit rules require review."
+    },
+    {
+      "id": "imm_nl_001",
+      "market": "NL",
+      "citizenship_country": "CN",
+      "current_residence_country": "CN",
+      "residence_status": "overseas",
+      "work_authorization_status": "requires_sponsorship",
+      "work_permit_eligibility": "unknown",
+      "requires_employer_sponsorship": true,
+      "existing_work_permit_type": null,
+      "existing_work_permit_expiry": null,
+      "employer_sponsorship_available": null,
+      "verification_status": "unverified",
+      "evidence": "synthetic_immigration_note",
+      "notes": "Synthetic; Dutch highly-skilled-migrant rules require review."
+    }
+  ],
+  "resumes": [
+    {
+      "id": "resume_master_001",
+      "name": "Synthetic Master Resume",
+      "file_path": "data/candidate/resumes/synthetic_master.md",
+      "format": "md",
+      "is_master": true,
+      "target_family": null,
+      "verification_status": "verified"
+    }
+  ],
+  "cover_letter_templates": [
+    {
+      "id": "template_general_001",
+      "name": "Synthetic General Template",
+      "file_path": "data/candidate/cover_letter_templates/synthetic_general.md",
+      "format": "md",
+      "target_family": null,
+      "verification_status": "verified"
+    }
+  ],
+  "verified_answers": [
+    {
+      "id": "answer_us_auth_001",
+      "question_key": "us_work_authorization",
+      "question_text": "Are you legally authorized to work in the United States?",
+      "answer_text": "Yes",
+      "category": "immigration",
+      "verified": true,
+      "review_required": false,
+      "evidence": "synthetic_h1b_record"
+    },
+    {
+      "id": "answer_us_sponsor_001",
+      "question_key": "us_sponsorship",
+      "question_text": "Will you now or in the future require sponsorship?",
+      "answer_text": "Yes, H-1B transfer/new petition",
+      "category": "immigration",
+      "verified": true,
+      "review_required": false,
+      "evidence": "synthetic_h1b_record"
+    },
+    {
+      "id": "answer_sg_auth_001",
+      "question_key": "sg_work_authorization",
+      "question_text": "Are you authorized to work in Singapore?",
+      "answer_text": "No; I require Employment Pass sponsorship",
+      "category": "immigration",
+      "verified": true,
+      "review_required": false,
+      "evidence": "synthetic_immigration_note"
+    },
+    {
+      "id": "answer_sg_salary_001",
+      "question_key": "sg_expected_salary",
+      "question_text": "What is your expected salary in Singapore?",
+      "answer_text": "SGD 9,000 per month",
+      "category": "salary",
+      "verified": true,
+      "review_required": false,
+      "evidence": "synthetic_fixture"
+    },
+    {
+      "id": "answer_criminal_001",
+      "question_key": "criminal_history",
+      "question_text": "Have you ever been convicted of a criminal offense?",
+      "answer_text": null,
+      "category": "criminal_history",
+      "verified": false,
+      "review_required": true,
+      "evidence": null
+    },
+    {
+      "id": "answer_demographic_001",
+      "question_key": "demographic_self_id",
+      "question_text": "Voluntary demographic self-identification",
+      "answer_text": null,
+      "category": "demographic",
+      "verified": false,
+      "review_required": true,
+      "evidence": null
+    }
+  ]
+}

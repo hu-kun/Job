@@ -1,0 +1,178 @@
+# Architecture — Milestone 1
+
+## 1. Ownership boundaries
+
+| Concern | Owner |
+|---|---|
+| Candidate facts, verification, resume versions | Python candidate knowledge base |
+| Immigration rules and eligibility | Deterministic Python engine + versioned YAML |
+| Submission authorization | Deterministic Python policy engine + SQLite audit |
+| Job discovery | Python discovery interfaces; OpenApply/ATS adapters later |
+| AI scoring and drafting | DeepSeek integration, called by Python |
+| ATS form automation | Playwright/OpenApply integration, called by Python |
+| Email | Read-only Gmail integration, called by Python |
+| Development | VS Code + Claude Code |
+
+Claude Code is not a runtime dependency. DeepSeek does not orchestrate the
+workflow and cannot authorize a submission. OpenApply does not own the candidate
+profile, immigration rules, or submission policy.
+
+## 2. Component interfaces
+
+Every component communicates through a Python protocol and shared database
+records:
+
+- `discovery.JobDiscoverySource.discover() -> list[Job]`
+- `evaluation.JobEvaluator.evaluate(job, candidate) -> JobScore`
+- `documents.DocumentGenerator`
+- `accounts.EmployerAccountManager`
+- `integrations.deepseek.AIClient`
+- `integrations.openapply.OpenApplyClient`
+- `integrations.gmail.GmailReadOnlyClient`
+- `integrations.browser.BrowserAutomation`
+- Repository protocols in `database/protocols.py`
+
+Milestone 1 implements the candidate, database, eligibility, policy, and
+application-state interfaces. The rest are contracts with no runtime adapter.
+
+## 3. Data flow
+
+```
+synthetic/real discovery
+        |
+        v
+Job normalization + deduplication        (Milestone 2)
+        |
+        v
+Stage A deterministic eligibility        (Milestone 1)
+        |
+        v
+Stage B AI fit score                     (Milestone 2)
+        |
+        v
+Document generation + validation         (Milestone 4)
+        |
+        v
+Deterministic submission policy          (Milestone 1)
+        |
+        +--> DENIED
+        +--> REVIEW_REQUIRED -> human
+        +--> ALLOWED -> supervised human approval
+                         or selective auto-submit
+        |
+        v
+Browser/ATS submission + audit            (Milestones 3/5/6)
+```
+
+## 4. Candidate knowledge base
+
+The knowledge base is the only source of candidate facts. It separates:
+
+- identity/contact
+- education
+- employment history
+- verified achievements and quantitative results
+- verified technical skills
+- research experience
+- career preferences
+- target titles, countries, cities
+- salary expectations by market and currency
+- work arrangement preferences
+- resume versions
+- cover-letter templates
+- verified application answers
+
+Every important claim has a `verification_status` and optional `evidence`
+reference. AI may select, summarize, and rephrase verified achievements. It
+cannot create employers, titles, dates, skills, education, responsibilities, or
+metrics.
+
+## 5. Immigration
+
+Country profiles exist for CN, SG, US, CA, NL. The fields distinguish:
+
+- citizenship
+- current residence status
+- work authorization
+- work-permit eligibility
+- employer sponsorship requirement
+- existing work permit and expiry
+- employer sponsorship availability
+
+Unknown values are `None`, never `False`. Rules live in `config/markets.yaml`,
+not in application logic. Placeholder rules produce `review_required` for
+sponsorship/permit uncertainty. The engine never asks an LLM for a legal
+conclusion.
+
+## 6. Stage A eligibility
+
+The engine returns one check per rule with `pass`, `fail`, or `review`.
+
+Hard failures include closed jobs, excluded employers, duplicate applications,
+country outside preferences, employment type/arrangement/seniority mismatch,
+salary below target, and known immigration ineligibility.
+
+Reviews include unknown country, unknown salary, unknown immigration,
+unmatched qualifications, and missing candidate facts.
+
+## 7. Stage B AI evaluation
+
+The AI score is an input to policy, not an authorization. The score model,
+prompt version, timestamp, explanation, subscores, and job-description snapshot
+are persisted in `job_scores`.
+
+Initial bands:
+
+- below 70: reject
+- 70–84: human review
+- 85–92: eligible for application preparation
+- 93–100: high priority
+
+## 8. Submission policy
+
+Deterministic conditions:
+
+1. score ≥ 85
+2. hard eligibility passes
+3. candidate profile complete and verified
+4. generated documents pass factual validation
+5. no duplicate application
+6. employer and ATS permitted
+7. all mandatory answers verified
+8. monthly count < 300
+9. daily, per-employer, cooldown, and spacing limits
+10. explicit authorization under policy
+
+Supervised mode: all conditions can pass, but `auto_submit_allowed` remains
+false and human approval is required.
+
+Selective mode: automatic submission requires `mode: selective_auto`,
+`auto_submit_enabled: true`, and explicit authorization. The architecture does
+not change; only configuration does.
+
+The AI model never approves its own submission.
+
+## 9. Audit
+
+`audit_logs` is append-only. Triggers reject `UPDATE` and `DELETE`. Each record
+contains a hash chain, application/job IDs, candidate-profile version,
+document versions, answers, policy decision, timestamp, and confirmation
+evidence.
+
+## 10. Database conventions
+
+- UUID-like text primary keys.
+- ISO-8601 UTC timestamps.
+- SQLite foreign keys enabled on every connection.
+- Unique constraints on source posting IDs, application URLs, dedupe keys,
+  candidate/market immigration profiles, documents, answers, Gmail message
+  IDs, and submission-permission versions.
+- Generated documents live on disk and are referenced by path + hash.
+- Repository protocols hide SQL from workflow components.
+
+## 11. Failure and recovery
+
+Milestone 1 defines the state machine and idempotency keys. Later milestones add
+the persistent scheduler, retry policy, and restart recovery. Duplicate
+application protection and monthly counters are already represented in the
+schema and policy inputs.
