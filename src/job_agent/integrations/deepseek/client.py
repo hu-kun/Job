@@ -9,13 +9,22 @@ YAML, SQLite, logs, or prompts.
 from __future__ import annotations
 
 import json
-import os
 import time
 from typing import Any, Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from ...config import DeepSeekConfig
+from ...security.credentials import (
+    CredentialError,
+    CredentialReference,
+    CredentialStore,
+)
+from ...evaluation.assessment import (
+    AssessmentDraft,
+    build_assessment_messages,
+    parse_assessment_response,
+)
 from ...evaluation.scoring import (
     JOB_FIT_PROMPT_VERSION,
     EvaluationResponseError,
@@ -94,6 +103,9 @@ class DeepSeekClient:
         config: DeepSeekConfig,
         api_key: str | None = None,
         transport: DeepSeekTransport | None = None,
+        credential_store: CredentialStore | None = None,
+        credential_reference: CredentialReference | None = None,
+        allow_direct_api_key: bool = False,
     ):
         if not config.enabled:
             raise DeepSeekConfigurationError(
@@ -103,11 +115,29 @@ class DeepSeekClient:
             raise DeepSeekConfigurationError(
                 "DeepSeek must never authorize submissions; disable allow_submission_authorization"
             )
-        key = api_key or os.environ.get(config.api_key_env, "")
-        if not key.strip():
+        if api_key is not None and not allow_direct_api_key:
             raise DeepSeekConfigurationError(
-                f"DeepSeek API key is not set; export {config.api_key_env} or pass api_key explicitly"
+                "Direct API-key construction is a test seam. Use the OS credential store."
             )
+        key = api_key
+        if key is None:
+            if credential_store is None:
+                raise DeepSeekConfigurationError(
+                    "DeepSeek credentials are not available in an OS credential store. "
+                    "Run the local credential-set command and retry."
+                )
+            reference = credential_reference or CredentialReference(
+                config.credential_service, config.credential_account
+            )
+            try:
+                key = credential_store.get_secret(reference)
+            except CredentialError:
+                raise DeepSeekConfigurationError(
+                    f"DeepSeek credential {reference} is unavailable in the OS credential store; "
+                    "run the local credential-set command and retry."
+                ) from None
+        if not key or not key.strip():
+            raise DeepSeekConfigurationError("DeepSeek credential is empty or invalid.")
         self.config = config
         self.model_name = config.model
         self.prompt_version = JOB_FIT_PROMPT_VERSION
@@ -115,8 +145,30 @@ class DeepSeekClient:
         self._transport = transport or UrllibTransport()
 
     @classmethod
+    def from_credential_store(
+        cls,
+        config: DeepSeekConfig,
+        credential_store: CredentialStore,
+        *,
+        transport: DeepSeekTransport | None = None,
+        credential_reference: CredentialReference | None = None,
+    ) -> "DeepSeekClient":
+        return cls(
+            config,
+            transport=transport,
+            credential_store=credential_store,
+            credential_reference=credential_reference,
+        )
+
+    @classmethod
     def from_env(cls, config: DeepSeekConfig, transport: DeepSeekTransport | None = None) -> "DeepSeekClient":
-        return cls(config, transport=transport)
+        raise DeepSeekConfigurationError(
+            "Environment-variable DeepSeek credentials are no longer supported. "
+            "Use the OS credential store."
+        )
+
+    def __repr__(self) -> str:
+        return f"DeepSeekClient(model={self.model_name!r}, credential=[REDACTED])"
 
     def _endpoint(self) -> str:
         return self.config.base_url.rstrip("/") + "/chat/completions"
@@ -186,6 +238,19 @@ class DeepSeekClient:
     def evaluate(self, job: Job, candidate: CandidateProfile) -> JobScore:
         """Alias implementing evaluation.JobEvaluator."""
         return self.score_job(job, candidate)
+
+    def assess_job(self, job: Job, candidate: CandidateProfile) -> AssessmentDraft:
+        """One concise model call for technical/career/readiness assessment.
+
+        Immigration is deliberately excluded; Python evaluates it separately.
+        """
+        messages = build_assessment_messages(
+            job,
+            candidate,
+            max_description_chars=self.config.max_job_description_chars,
+        )
+        content = self.chat(messages, temperature=0.0, max_tokens=1200)
+        return parse_assessment_response(content)
 
     def draft_text(self, *, task: str, verified_facts: str, instructions: str) -> str:
         """Draft text from verified facts only. No tools, no side effects."""

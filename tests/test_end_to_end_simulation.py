@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -48,7 +50,7 @@ class EndToEndSimulationTests(unittest.TestCase):
         self.db = self.db_context.__enter__()
         self.config = load_project_config(Path(__file__).resolve().parents[1])
         self.candidate = all_markets_verified_candidate()
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
 
     def tearDown(self) -> None:
         self.db_context.__exit__(None, None, None)
@@ -62,7 +64,10 @@ class EndToEndSimulationTests(unittest.TestCase):
             self.config.markets,
         ).discover()
         self.assertEqual(len(discovered), 17)
-        self.assertEqual({job.country_code for job in discovered}, set(Market))
+        self.assertEqual(
+            {job.country_code for job in discovered},
+            {Market.CN, Market.SG, Market.US, Market.CA, Market.NL},
+        )
         self.assertEqual(
             {job.title for job in discovered},
             {"Data Engineer", "Technical Product Manager", "Technical Program Manager"},

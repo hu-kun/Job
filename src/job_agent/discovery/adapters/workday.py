@@ -71,12 +71,15 @@ class WorkdayAdapter:
         self.normalizer = JobNormalizer(markets)
         self.max_pages = max_pages or MAX_PAGES
         self.last_errors: list[str] = []
+        self.last_complete = True
 
     def fetch_board(self, slug: str, company: str | None = None, search_text: str = "") -> list[Job]:
         host, tenant, site = workday_parts(slug)
         jobs: list[Job] = []
         self.last_errors = []
+        self.last_complete = True
         total = 0
+        completed = False
         for page in range(self.max_pages):
             data = self.http.post_json(
                 f"https://{host}/wday/cxs/{tenant}/{site}/jobs",
@@ -103,6 +106,7 @@ class WorkdayAdapter:
                     url = f"https://{host}/{site}{path}"
                     raw = {
                         "id": f"workday:{slug}:{anchor}",
+                        "source_board": slug,
                         "source_job_id": anchor,
                         "company": company or title_case_slug(tenant),
                         "title": title,
@@ -120,5 +124,8 @@ class WorkdayAdapter:
                 except (DiscoveryAdapterError, ValueError) as exc:
                     self.last_errors.append(str(exc))
             if len(data["jobPostings"]) < PAGE_SIZE or (total and (page + 1) * PAGE_SIZE >= total):
+                completed = True
                 break
+        if not completed or self.last_errors:
+            self.last_complete = False
         return jobs

@@ -25,7 +25,7 @@ class OpenApplyMcpClientTests(unittest.TestCase):
     def client(self, timeout: float = 5.0) -> OpenApplyMcpClient:
         return OpenApplyMcpClient(
             [sys.executable, str(SERVER)],
-            env={"PATH": "/usr/bin:/bin", "PYTHONPATH": ""},
+            env={"PATH": "/usr/bin:/bin"},
             request_timeout=timeout,
         )
 

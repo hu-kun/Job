@@ -30,7 +30,10 @@ class OpenApplyLiveOptInTests(unittest.TestCase):
         async def scenario():
             client = OpenApplyMcpClient(
                 ["node", MCP_PATH],
-                env={**os.environ, "OPENAPPLY_HOME": HOME, "OPENAPPLY_AUTOSYNC": "0"},
+                env=build_subprocess_environment(
+                    {"OPENAPPLY_HOME": HOME},
+                    parent_env=os.environ,
+                ),
                 request_timeout=30.0,
             )
             try:

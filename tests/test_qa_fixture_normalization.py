@@ -16,8 +16,11 @@ class QAFixtureNormalizationTests(unittest.TestCase):
         cls.normalizer = JobNormalizer(cls.config.markets)
         cls.jobs = RawDiscoverySource("qa_raw", qa_raw_jobs(), cls.config.markets).discover()
 
-    def test_all_five_markets_and_three_job_families(self) -> None:
-        self.assertEqual({job.country_code for job in self.jobs}, set(Market))
+    def test_fixture_markets_and_three_job_families(self) -> None:
+        self.assertEqual(
+            {job.country_code for job in self.jobs},
+            {Market.CN, Market.SG, Market.US, Market.CA, Market.NL},
+        )
         titles = {job.title for job in self.jobs}
         self.assertEqual(
             titles,

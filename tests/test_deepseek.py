@@ -74,6 +74,7 @@ class DeepSeekTests(unittest.TestCase):
             config or self.deepseek_config,
             api_key="test-key-not-real",
             transport=transport,
+            allow_direct_api_key=True,
         )
         return client, transport
 

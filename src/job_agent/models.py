@@ -25,6 +25,7 @@ def new_id(prefix: str) -> str:
 class Market(str, Enum):
     CN = "CN"
     SG = "SG"
+    HK = "HK"
     US = "US"
     CA = "CA"
     NL = "NL"
@@ -47,9 +48,27 @@ class WorkArrangement(str, Enum):
 
 
 class VerificationStatus(str, Enum):
-    UNVERIFIED = "unverified"
-    SELF_REPORTED = "self_reported"
+    """Canonical record-level verification vocabulary.
+
+    USER_PROVIDED_UNVERIFIED is the canonical stored state. UNVERIFIED and
+    SELF_REPORTED are legacy aliases for the same state, not distinct fact
+    states. UNKNOWN and CONFLICTED are fact-level states in
+    FactVerificationState, not record-level storage values.
+    """
+
+    USER_PROVIDED_UNVERIFIED = "unverified"
     VERIFIED = "verified"
+    # Backward-compatible aliases; they intentionally have the same value.
+    UNVERIFIED = "unverified"
+    SELF_REPORTED = "unverified"
+
+    @classmethod
+    def from_storage(cls, value: str | None) -> "VerificationStatus":
+        if value in {None, "", "unverified", "self_reported", "user_provided_unverified"}:
+            return cls.USER_PROVIDED_UNVERIFIED
+        if value == "verified":
+            return cls.VERIFIED
+        raise ValueError(f"unknown verification status: {value}")
 
 
 class WorkAuthorizationStatus(str, Enum):
@@ -606,8 +625,8 @@ class SubmissionPermissionRecord:
 @dataclass(frozen=True)
 class AuditRecord:
     id: str
-    application_id: str
-    job_id: str
+    application_id: str | None
+    job_id: str | None
     event_type: str
     actor: str
     candidate_profile_version: int
@@ -618,6 +637,9 @@ class AuditRecord:
     previous_hash: str | None
     record_hash: str
     confirmation_evidence: str | None = None
+    candidate_id: str | None = None
+    payload_version: int = 0
+    operation_id: str | None = None
 
 
 @dataclass(frozen=True)

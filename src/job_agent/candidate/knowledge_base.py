@@ -49,13 +49,12 @@ class CandidateKnowledgeBase:
             missing.append("career_preferences.target_titles")
         if not profile.preferences.preferred_countries:
             missing.append("career_preferences.preferred_countries")
-        if not profile.preferences.salary_expectations:
-            missing.append("career_preferences.salary_expectations")
 
         if profile.immigration_for(market) is None:
             missing.append(f"immigration_profiles.{market.value}")
-        if profile.salary_expectation_for(market) is None:
-            missing.append(f"salary_expectation.{market.value}")
+        # Salary expectations are optional. They inform negotiation and
+        # compensation fit when supplied, but do not block matching or
+        # application preparation.
 
         for item in profile.education:
             if item.verification_status is not VerificationStatus.VERIFIED:

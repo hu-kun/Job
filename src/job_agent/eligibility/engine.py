@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from ..candidate.facts import usable_cv_records
 from ..models import (
     ALREADY_APPLIED_STATUSES,
     ApplicationRecord,
@@ -202,18 +203,15 @@ class EligibilityEngine:
             corpus_parts: list[str] = []
             corpus_parts.extend(
                 skill.name.lower()
-                for skill in candidate.skills
-                if skill.verification_status.value == "verified"
+                for skill in usable_cv_records(candidate, "skill", candidate.skills)
             )
             corpus_parts.extend(
                 (employment.summary or "").lower()
-                for employment in candidate.employment
-                if employment.verification_status.value == "verified"
+                for employment in usable_cv_records(candidate, "employment", candidate.employment)
             )
             corpus_parts.extend(
                 achievement.description.lower()
-                for achievement in candidate.achievements
-                if achievement.verification_status.value == "verified"
+                for achievement in usable_cv_records(candidate, "achievement", candidate.achievements)
             )
             corpus = " ".join(corpus_parts)
             missing = [

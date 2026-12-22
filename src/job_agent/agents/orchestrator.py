@@ -31,7 +31,8 @@ from ..database.repositories import (
 )
 from ..discovery.ingestion import DiscoveryIngestionService
 from ..discovery.interfaces import JobDiscoverySource
-from ..documents import DocumentGenerationService
+from ..documents import DocumentGenerationService, document_is_current
+from ..candidate.provenance import EvidenceService
 from ..evaluation import JobEvaluationService, rank_scores
 from ..evaluation.interfaces import JobEvaluator
 from ..models import (
@@ -213,6 +214,7 @@ class WorkflowOrchestrator:
         self.scores = JobScoreRepository(db)
         self.applications = ApplicationRepository(db)
         self.documents = DocumentRepository(db)
+        self.evidence_service = EvidenceService(db, config.settings.paths.evidence_dir, private_root=config.settings.paths.private_dir)
         self.ingestion = DiscoveryIngestionService(db)
         self.submission = SubmissionService(db, config)
         self.evaluation = JobEvaluationService(
@@ -302,6 +304,22 @@ class WorkflowOrchestrator:
             errors=tuple(errors),
         )
 
+    def prepare_job(self, candidate_id: str, job_id: str) -> JobOutcome:
+        """Run the existing preparation pipeline for one stored job."""
+        candidate = self.candidates.get(candidate_id)
+        if candidate is None:
+            raise WorkflowError(f"Unknown candidate: {candidate_id}")
+        job = self.jobs.get(job_id)
+        if job is None:
+            raise WorkflowError(f"Unknown job: {job_id}")
+        outcome, _ = self._process_job(
+            candidate,
+            job,
+            tuple(self.applications.list_for_candidate(candidate.id)),
+            WorkflowOptions(dry_run=False),
+        )
+        return outcome
+
     def _discover(self, jobs: Iterable[Job] | None) -> tuple[list[Job], list[str]]:
         if jobs is not None:
             return list(jobs), []
@@ -322,35 +340,8 @@ class WorkflowOrchestrator:
         options: WorkflowOptions,
     ) -> tuple[JobOutcome, JobScore | None]:
         market = job.country_code
-        if market is not None:
-            completeness = CandidateKnowledgeBase(candidate).completeness_for_market(market)
-            if not completeness.complete:
-                return (
-                    JobOutcome(
-                        job_id=job.id,
-                        employer=job.employer,
-                        title=job.title,
-                        market=market.value,
-                        outcome="candidate_review",
-                        reasons=completeness.missing,
-                        skipped_steps=("eligibility", "scoring", "document_generation", "policy_evaluation"),
-                    ),
-                    None,
-                )
-            if not completeness.verified:
-                return (
-                    JobOutcome(
-                        job_id=job.id,
-                        employer=job.employer,
-                        title=job.title,
-                        market=market.value,
-                        outcome="candidate_review",
-                        reasons=("Candidate information is not fully verified for this market.",),
-                        skipped_steps=("eligibility", "scoring", "document_generation", "policy_evaluation"),
-                    ),
-                    None,
-                )
-
+        # CV-primary workflow: missing salary/verification metadata is reported
+        # by assessment, but it does not suppress eligibility or scoring.
         try:
             evaluated = self.evaluation.evaluate(
                 job,
@@ -452,7 +443,7 @@ class WorkflowOrchestrator:
         return self._persist_and_prepare(candidate, job, score, options)
 
     def _dry_run_documents(self, candidate, job: Job, score: JobScore) -> JobOutcome:
-        generator = DocumentGenerationService(self.output_dir)
+        generator = DocumentGenerationService(self.output_dir, evidence_service=self.evidence_service)
         documents: list[DocumentOutcome] = []
         try:
             resume = generator.generate_resume(candidate, job)
@@ -666,10 +657,10 @@ class WorkflowOrchestrator:
                 latest[document.document_type] = document
 
         results: list[DocumentOutcome] = []
-        generator = DocumentGenerationService(self.output_dir, self.documents)
+        generator = DocumentGenerationService(self.output_dir, self.documents, evidence_service=self.evidence_service)
         for document_type in (DocumentType.RESUME, DocumentType.COVER_LETTER):
             document = latest.get(document_type)
-            valid = self._document_is_current(document, candidate)
+            valid = self._document_is_current(document, candidate, job)
             if valid and not options.regenerate_documents:
                 results.append(self._document_outcome(document, reused=True))
                 continue
@@ -709,18 +700,8 @@ class WorkflowOrchestrator:
             )
         return tuple(results)
 
-    @staticmethod
-    def _document_is_current(document: DocumentRecord | None, candidate) -> bool:
-        if document is None:
-            return False
-        if document.validation_status is not DocumentValidationStatus.PASSED:
-            return False
-        report = document.validation_report
-        return bool(
-            isinstance(report, dict)
-            and report.get("validated") is True
-            and report.get("candidate_version") == candidate.version
-        )
+    def _document_is_current(self, document: DocumentRecord | None, candidate, job: Job) -> bool:
+        return document_is_current(document, candidate, job, self.evidence_service)
 
     @staticmethod
     def _document_outcome(document: DocumentRecord, *, reused: bool) -> DocumentOutcome:

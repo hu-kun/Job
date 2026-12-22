@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
@@ -40,7 +42,7 @@ class TransactionIntegrityM5Tests(unittest.TestCase):
         self.db = self.db_context.__enter__()
         self.config = load_project_config(ROOT)
         self.candidate = all_markets_verified_candidate()
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         self.job = replace(
             next(job for job in load_jobs(ROOT / "data/jobs/synthetic_jobs.json") if job.id == "job_cn_data_001"),
             ats_platform="greenhouse",

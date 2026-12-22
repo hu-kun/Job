@@ -292,3 +292,71 @@ documents. The orchestrator never calls `authorize`, `begin_submission`, or
 Authorization and successful submission confirmation are atomic transactions.
 See `docs/human-approval-boundary.md` for the development-only status of the
 current human approval boundary.
+
+
+## Candidate provenance and evidence (Phase 6.1)
+
+`candidate/provenance.py` adds:
+
+- immutable `candidate_profile_versions`
+- persisted `candidate_validation_reports`
+- content-addressed evidence metadata and ownership links
+- JSON import/export with explicit downgrade of imported verification claims
+- evidence-change candidate-version bumps and document/report invalidation
+- field-level evidence links (`candidate_evidence_links.fact_key`) with explicit
+  human review (`reviewed_at`, `reviewed_by`)
+- generation provenance: candidate version, job content hash, policy version,
+  validation result and artifact evidence IDs
+
+Evidence payloads live outside SQLite in the strict `SensitiveStorage` root.
+SQLite stores hashes, relative paths and provenance only. The canonical
+candidate profile remains the existing candidate tables; snapshots are
+historical records, not a second source of truth.
+
+
+## Candidate audit and deletion lifecycle (Phase 6.1 remediation)
+
+The existing append-only audit chain now stores candidate-scoped events with
+nullable application/job references and a candidate ID. Candidate profile and
+evidence lifecycle events reuse `AuditRepository` and its hash chain.
+
+Evidence deletion is a durable state machine (`evidence_deletions`) with
+requested, invalidated, artifact_deleted and completed states. Startup
+reconciliation completes interrupted deletions; shared content-addressed
+artifacts are retained while another record references them.
+
+
+## Preparation queue (Phase 6.2)
+
+`queue/preparation.py` adds a small single-process SQLite queue:
+
+- task types: `score_job`, `generate_documents`, `prepare_package`
+- durable PENDING/RUNNING/RETRY_WAIT/COMPLETED/FAILED/CANCELLED lifecycle
+- deterministic payload-based idempotency keys
+- sequential worker with `BEGIN IMMEDIATE` claiming
+- RUNNING recovery after restart
+- bounded retry backoff and persisted error/result summaries
+- 300/month limit enforced from persisted submitted-application counts
+- no submission task type
+
+Tasks call existing `JobEvaluationService`, `DocumentGenerationService` and
+`WorkflowOrchestrator.prepare_job`; no full candidate/job content is copied into
+the queue.
+
+
+## Assessment and application packages (Phase 6.3)
+
+`evaluation/assessment.py` produces one cached assessment per selected job:
+
+- technical fit from verified evidence and job terms
+- career fit from candidate preferences and deterministic eligibility checks
+- readiness from supported/missing qualifications and candidate validation
+- deterministic immigration feasibility status
+- configurable weighted overall score and recommendation
+- optional single DeepSeek call for technical/career/readiness; immigration is
+  always deterministic
+
+`applications/package.py` combines the assessment with existing production
+resume/cover-letter generation and factual validation, persists document
+references, and records missing information. Package preparation is for human
+review and never authorizes submission.

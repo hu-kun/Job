@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from pathlib import Path
 import tempfile
@@ -59,7 +61,7 @@ class RepositoryTests(unittest.TestCase):
 
     def test_candidate_round_trip(self) -> None:
         repo = CandidateRepository(self.db)
-        repo.save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         loaded = repo.get(self.candidate.id)
         assert loaded is not None
         self.assertEqual(loaded.identity.full_name, "Alex Chen")
@@ -74,7 +76,7 @@ class RepositoryTests(unittest.TestCase):
         self.assertIsNotNone(loaded.salary_expectation_for(self.candidate.preferences.preferred_countries[0]))
 
     def test_candidate_child_counts(self) -> None:
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         with self.db.connect() as conn:
             for table, expected in (
                 ("education", 2),
@@ -140,7 +142,7 @@ class RepositoryTests(unittest.TestCase):
         job_repo = JobRepository(self.db)
         job = next(job for job in self.jobs if job.id == "job_sg_data_001")
         job_repo.upsert(job)
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         repo = ApplicationRepository(self.db)
         seed_submitted_application(
             self.db,
@@ -157,7 +159,7 @@ class RepositoryTests(unittest.TestCase):
         job_repo = JobRepository(self.db)
         job = next(job for job in self.jobs if job.id == "job_sg_data_001")
         job_repo.upsert(job)
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         app_repo = ApplicationRepository(self.db)
         application = ApplicationRecord(
             id=new_id("app"),
@@ -212,7 +214,7 @@ class RepositoryTests(unittest.TestCase):
         job_repo = JobRepository(self.db)
         job = next(job for job in self.jobs if job.id == "job_sg_data_001")
         job_repo.upsert(job)
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         app_repo = ApplicationRepository(self.db)
         application = ApplicationRecord(
             id=new_id("app"),
@@ -265,7 +267,7 @@ class RepositoryTests(unittest.TestCase):
         job_repo = JobRepository(self.db)
         job = next(job for job in self.jobs if job.id == "job_sg_data_001")
         job_repo.upsert(job)
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         application = ApplicationRecord(
             id=new_id("app"),
             job_id=job.id,

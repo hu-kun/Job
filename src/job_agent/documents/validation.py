@@ -1,7 +1,7 @@
 """Production document-claim validation contract.
 
 A generated document must emit structured claims with evidence IDs. Each claim
-is checked against the candidate's verified evidence. Documents are not marked
+is checked against candidate records. Documents are not marked
 PASSED unless this validator ran and every claim passed.
 """
 
@@ -13,6 +13,7 @@ import json
 import re
 from typing import Any
 
+from ..candidate.facts import is_usable_cv_record
 from ..candidate.validation import CandidateKnowledgeBaseValidator
 from ..models import CandidateProfile, VerificationStatus, utc_now
 
@@ -42,6 +43,7 @@ class DocumentClaim:
     claim_type: str
     text: str
     evidence_id: str
+    field_names: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -114,10 +116,15 @@ def _numbers(value: str) -> set[str]:
     }
 
 
-def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
+def _evidence_bank(
+    candidate: CandidateProfile,
+    evidence_service: EvidenceService | None = None,
+) -> dict[str, _Evidence]:
+    from ..candidate.validation import CandidateKnowledgeBaseValidator
+    report = CandidateKnowledgeBaseValidator().validate(candidate)
     bank: dict[str, _Evidence] = {}
     for item in candidate.employment:
-        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
+        if is_usable_cv_record(candidate, "employment", item, validation_report=report):
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="employment",
@@ -131,7 +138,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 },
             )
     for item in candidate.achievements:
-        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
+        if is_usable_cv_record(candidate, "achievement", item, validation_report=report):
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="achievement",
@@ -139,7 +146,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 fields={"description": item.description, "title": item.title},
             )
     for item in candidate.skills:
-        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
+        if is_usable_cv_record(candidate, "skill", item, validation_report=report):
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="skill",
@@ -147,7 +154,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 fields={"name": item.name},
             )
     for item in candidate.education:
-        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
+        if is_usable_cv_record(candidate, "education", item, validation_report=report):
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="education",
@@ -159,7 +166,7 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
                 },
             )
     for item in candidate.research:
-        if item.verification_status is VerificationStatus.VERIFIED and item.evidence:
+        if is_usable_cv_record(candidate, "research", item, validation_report=report):
             bank[item.id] = _Evidence(
                 evidence_id=item.id,
                 kind="research",
@@ -172,6 +179,9 @@ def _evidence_bank(candidate: CandidateProfile) -> dict[str, _Evidence]:
 class DocumentValidationService:
     """Stateless claim validator; persistence is done by DocumentRepository."""
 
+    def __init__(self, evidence_service: EvidenceService | None = None):
+        self.evidence_service = evidence_service
+
     def validate(
         self,
         document_text: str,
@@ -181,7 +191,7 @@ class DocumentValidationService:
         candidate_version: int | None = None,
         job_id: str | None = None,
     ) -> DocumentValidationReport:
-        evidence = _evidence_bank(candidate)
+        evidence = _evidence_bank(candidate, self.evidence_service)
         findings: list[ClaimFinding] = []
         evidence_ids: list[str] = []
         claim_fingerprint = hashlib.sha256(
@@ -230,7 +240,9 @@ class DocumentValidationService:
         document_norm = _norm(document_text)
         for claim in claims:
             evidence_ids.append(claim.evidence_id)
-            finding = self._validate_claim(claim, evidence, document_norm)
+            finding = self._validate_claim(
+                claim, evidence, document_norm, candidate, self.evidence_service
+            )
             findings.append(finding)
 
         return report(all(finding.passed for finding in findings), len(claims))
@@ -240,6 +252,8 @@ class DocumentValidationService:
         claim: DocumentClaim,
         evidence: dict[str, _Evidence],
         document_norm: str,
+        candidate: CandidateProfile,
+        evidence_service: EvidenceService | None = None,
     ) -> ClaimFinding:
         def result(passed: bool, reason: str) -> ClaimFinding:
             return ClaimFinding(
@@ -257,7 +271,7 @@ class DocumentValidationService:
             return result(False, "Claim has no evidence ID.")
         item = evidence.get(claim.evidence_id)
         if item is None:
-            return result(False, "Evidence ID does not map to a verified candidate record.")
+            return result(False, "Evidence ID does not map to a usable candidate record.")
         claim_norm = _norm(claim.text)
         if claim_norm not in document_norm:
             return result(False, "Claim text does not appear in the document.")
@@ -265,7 +279,7 @@ class DocumentValidationService:
         if missing_numbers:
             return result(
                 False,
-                "Claim contains numbers not present in verified evidence: "
+                "Claim contains numbers not present in candidate record: "
                 + ", ".join(sorted(missing_numbers)),
             )
 
@@ -321,4 +335,4 @@ class DocumentValidationService:
             role = fields.get("role", "")
             if not role or role not in claim_norm:
                 return result(False, "Research role does not match the verified research record.")
-        return result(True, "Claim is supported by verified evidence.")
+        return result(True, "Claim is supported by a candidate record.")

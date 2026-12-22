@@ -37,7 +37,7 @@ class CLITests(unittest.TestCase):
     def test_init_and_seed_synthetic(self) -> None:
         code, output = self.run_cli("init-db")
         self.assertEqual(code, 0)
-        self.assertIn("migrations applied: 4", output)
+        self.assertIn("migrations applied: 15", output)
         self.assertTrue((self.root / "data" / "job_agent.sqlite3").exists())
 
         code, output = self.run_cli("seed-synthetic")
@@ -68,6 +68,40 @@ class CLITests(unittest.TestCase):
         self.assertIn("enabled: False", output)
         self.assertIn("submission_authorization: forbidden", output)
         self.assertNotIn("Bearer ", output)
+
+
+    def test_jobs_import_and_list(self) -> None:
+        self.assertEqual(self.run_cli("init-db")[0], 0)
+        jobs_file = self.root / "data" / "jobs" / "synthetic_jobs.json"
+        code, output = self.run_cli("jobs-import", "--file", str(jobs_file))
+        self.assertEqual(code, 0)
+        self.assertIn("imported: 12", output)
+        code, output = self.run_cli("jobs-list", "--include-synthetic")
+        self.assertEqual(code, 0)
+        self.assertIn("job_cn_data_001", output)
+
+    def test_queue_cli_add_list_show_cancel(self) -> None:
+        self.assertEqual(self.run_cli("init-db")[0], 0)
+        self.assertEqual(self.run_cli("seed-synthetic")[0], 0)
+        code, output = self.run_cli(
+            "queue-add", "--job-id", "job_cn_data_001",
+            "--candidate-id", "cand_synthetic_001", "--type", "score_job",
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("status: PENDING", output)
+        task_id = next(line.split(": ", 1)[1] for line in output.splitlines() if line.startswith("task: "))
+        code, output = self.run_cli("queue-list")
+        self.assertEqual(code, 0)
+        self.assertIn(task_id, output)
+        code, output = self.run_cli("queue-show", "--task-id", task_id)
+        self.assertEqual(code, 0)
+        self.assertIn("type: score_job", output)
+        code, output = self.run_cli("queue-cancel", "--task-id", task_id)
+        self.assertEqual(code, 0)
+        self.assertIn("cancelled", output)
+        code, output = self.run_cli("queue-list", "--status", "CANCELLED")
+        self.assertEqual(code, 0)
+        self.assertIn(task_id, output)
 
 
 if __name__ == "__main__":

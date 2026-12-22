@@ -38,6 +38,7 @@ class LeverAdapter:
         self.http = http
         self.normalizer = JobNormalizer(markets)
         self.last_errors: list[str] = []
+        self.last_complete = True
 
     def fetch_board(self, slug: str, company: str | None = None) -> list[Job]:
         data = None
@@ -53,6 +54,7 @@ class LeverAdapter:
             raise DiscoveryAdapterError("Lever response is not a list")
         jobs: list[Job] = []
         self.last_errors = []
+        self.last_complete = True
         for item in data:
             try:
                 if not isinstance(item, dict):
@@ -76,6 +78,7 @@ class LeverAdapter:
                     }
                 raw = {
                     "id": f"lever:{slug}:{job_id}",
+                    "source_board": slug,
                     "source_job_id": job_id,
                     "company": company or title_case_slug(slug),
                     "title": title,
@@ -99,4 +102,6 @@ class LeverAdapter:
                 jobs.append(self.normalizer.normalize_job(raw, source="lever", ats_platform="lever"))
             except (DiscoveryAdapterError, ValueError) as exc:
                 self.last_errors.append(str(exc))
+        if self.last_errors:
+            self.last_complete = False
         return jobs

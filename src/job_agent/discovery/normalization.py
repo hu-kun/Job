@@ -9,6 +9,7 @@ facts: missing fields become None/unknown and are reviewed downstream.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from html import unescape
 import hashlib
 import re
 from typing import Any, Mapping
@@ -187,7 +188,13 @@ def parse_salary(
     """
     if not text or not text.strip():
         return None
-    amounts = _find_amounts(text, default_currency)
+    amounts = [
+        amount for amount in _find_amounts(text, default_currency)
+        if not (
+            1900 <= amount[2] <= 2100
+            and amount[5].strip().isdigit()
+        )
+    ]
     if not amounts:
         return None
     first = amounts[0]
@@ -369,15 +376,23 @@ class JobNormalizer:
         if salary_text:
             return parse_salary(salary_text, default_currency, default_period)
         # Do not scan arbitrary description numbers: years and IDs would
-        # become false salaries. Only scan a description when it explicitly
-        # looks like it contains compensation.
-        if re.search(
-            r"\b(salary|compensation|pay|remuneration|package)\b|"
-            r"per\s+(month|annum|year)|/\s*(month|year)",
-            description,
+        # become false salaries. Scan a bounded window around an explicit
+        # salary/compensation phrase, not the entire posting.
+        salary_text = re.sub(
+            r"<(script|style)\b[^>]*>[\s\S]*?</\1>", " ", description,
+            flags=re.IGNORECASE,
+        )
+        salary_text = re.sub(r"<[^>]+>", " ", salary_text)
+        salary_text = unescape(salary_text)
+        keyword = re.search(
+            r"\b(base\s+salary|salary(?:\s+range)?|compensation)\b",
+            salary_text,
             re.IGNORECASE,
-        ):
-            return parse_salary(description[:4_000], default_currency, default_period)
+        )
+        if keyword is not None:
+            start = max(0, keyword.start() - 100)
+            window = salary_text[start:start + 1_500]
+            return parse_salary(window, default_currency, default_period)
         return None
 
 

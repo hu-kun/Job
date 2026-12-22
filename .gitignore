@@ -12,8 +12,11 @@ htmlcov/
 .env
 data/job_agent.sqlite3
 data/job_agent.sqlite3-*
+/backups/
 data/generated/*
 !data/generated/.gitkeep
+data/evidence/*
+!data/evidence/.gitkeep
 data/documents/*
 !data/documents/.gitkeep
 data/openapply-home/
@@ -22,3 +25,4 @@ data/logs/
 *.log
 oauth-token*
 credentials*.json
+/data/private/

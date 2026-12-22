@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,7 +48,7 @@ class SubmissionServiceQATests(unittest.TestCase):
         self.db = self.db_context.__enter__()
         self.config = load_project_config(ROOT)
         self.candidate = all_markets_verified_candidate()
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         self.job = replace(
             next(job for job in load_jobs(ROOT / "data/jobs/synthetic_jobs.json") if job.id == "job_cn_data_001"),
             ats_platform="greenhouse",

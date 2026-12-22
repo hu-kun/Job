@@ -145,10 +145,11 @@ approval invalidation.
 - malicious job-description isolation
 - actual DOCX structure/Unicode and PDF structure
 
-The current suite has 328 discovered tests: 325 passed, 0 failed, 3 skipped.
-Coverage is reported separately: 89.69% statement, 74.36% branch, 86.28%
-combined. The pre-Milestone-5 baseline remains recorded in `QA_AUDIT.md` as
-302 discovered / 299 passed / 3 skipped.
+After the CV-primary workflow update the suite has 553 discovered tests:
+550 passed, 0 failed, 3 skipped. Coverage is reported separately: 89.69% statement, 77.41% branch,
+86.99% combined (the onboarding scripts are exercised through their public
+entry points; coverage was measured on the pre-Phase-6.5 application suite). The pre-Milestone-5 baseline remains
+recorded in `QA_AUDIT.md` as 302 discovered / 299 passed / 3 skipped.
 
 ## Milestone 5 tests
 
@@ -165,3 +166,163 @@ generation failure, successful resume/cover-letter generation, regeneration,
 candidate evidence changes, approval invalidation, application-creation
 failure, interruption/restart, idempotent repetition, the 300 monthly limit,
 and the no-submission/no-employer-contact boundary.
+
+## Phase 6.0 security-foundation tests
+
+New tests:
+
+- `tests/test_credentials_6a.py`
+- `tests/test_deepseek_credentials_6a.py`
+- `tests/test_logging_redaction_6a.py`
+- `tests/test_permissions_6a.py`
+- `tests/test_environment_isolation_6a.py`
+- `tests/test_sensitive_storage_6a.py`
+
+They cover credential references, in-memory behavior, fake keyring backends,
+platform selection, WSL2 fail-closed behavior, no environment fallback, no
+SQLite/plaintext persistence, DeepSeek credential retrieval, log redaction,
+POSIX permissions, mocked Windows ACL command behavior, OpenApply environment
+allowlisting, raw-stderr suppression, symlink rejection, Windows ACL failure
+cleanup, root/third-party logger redaction, strict sensitive-storage root
+containment, and sanitized stderr retention.
+
+Platform status:
+
+- macOS Keychain code is implemented; automated tests use a fake keyring
+  backend. No real macOS Keychain secret was read or written.
+- Native Windows Credential Manager code is implemented; it was not executed on
+  Windows in this environment. Automated tests use a fake backend.
+- WSL2 credential access is not supported in Phase 6.0 and fails closed.
+- No real credentials, live API requests, Gmail, browser or application
+  submission were used.
+
+
+## Phase 6.1 candidate provenance and evidence tests
+
+`tests/test_candidate_provenance_6_1.py` covers immutable profile versions,
+persisted validation reports, import downgrade behavior, evidence ownership,
+SHA-256 integrity, type/size/symlink validation, evidence links, evidence-change
+document invalidation, deletion, export path hygiene, and filesystem/database
+rollback recovery.
+
+`tests/test_sensitive_storage_6a.py` additionally covers race-resistant POSIX
+dir-fd writes/reads, no-overwrite content addressing, hash mismatch rejection,
+missing files, symlink components, and fail-closed behavior without a POSIX
+root descriptor.
+
+
+## Phase 6.1 remediation tests
+
+Additional tests cover the VERIFIED-state invariant, evidence-validated
+verification, durable evidence deletion and reconciliation, shared
+content-addressed artifacts, canonical verification vocabulary, candidate audit
+events, audit-chain rollback, and transactional profile writes.
+
+Migrations now include:
+
+- `005_candidate_provenance_evidence.sql`
+- `006_evidence_deletion_lifecycle.sql`
+- `007_verification_vocabulary.sql`
+- `008_candidate_audit_events.sql`
+- `009_deletion_idempotency.sql`
+- `010_preparation_tasks.sql`
+- `011_job_assessments_and_packages.sql`
+- `012_field_evidence_review.sql`
+- `013_support_hong_kong_market.sql`
+
+
+## Phase 6.2 preparation queue tests
+
+`tests/test_preparation_queue_6_2.py` covers task persistence, idempotency,
+conflict detection, successful execution, retry/backoff/failure, recovery of
+RUNNING tasks, graceful shutdown, concurrent claim exclusion, production
+document generation, package preparation through the orchestrator, monthly
+limit enforcement, missing evaluator failure, and absence of submission task
+types. CLI queue add/list/show/cancel is covered by `test_cli_qa.py`.
+
+
+## Phase 6.3 assessment and package tests
+
+`tests/test_assessment_package_6_3.py` covers deterministic assessment,
+mocked DeepSeek assessment, disabled-DeepSeek fallback, cache reuse, UNKNOWN
+immigration handling, structured response validation, one-call mocked client
+behavior, package document generation/validation, document reuse, missing
+information, and no submission authorization.
+
+The queue tests additionally cover assessment-backed `score_job` and package
+preparation tasks.
+
+
+## Phase 6.4 evidence integrity tests
+
+`tests/test_structured_evidence_generation_6_3.py` covers field-level evidence:
+one reviewed field does not authorize another, employer/title verification does
+not authorize summaries or dates, malformed or corrupted artifacts are rejected,
+mixed valid/invalid links use only valid evidence, and unlink/deletion removes
+field eligibility.
+
+`tests/test_phase_6_4_enforcement.py` covers orchestrator, package and queue
+EvidenceService injection; generation provenance reuse rules; rejection of
+corrupted evidence during reuse; transaction rollback for failed evidence links;
+and audit-chain preservation.
+
+Document reuse is allowed only when the stored validation report matches the
+current candidate version, job content hash, generation policy version, and,
+for structured candidates, the current artifact integrity set.
+
+
+## Phase 6.5 onboarding script tests
+
+`tests/test_onboarding_scripts_6_5.py` covers validation without database
+writes, invalid JSON, candidate-ID and profile-version refusal, duplicate email
+refusal, dry-run behavior, successful import with verification downgrade,
+evidence ingestion without links, explicit review confirmation, foreign,
+deleted and corrupted evidence rejection, one-field review isolation,
+read-only inspection, sensitive-output redaction, and fail-closed behavior when
+migration 012 is absent.
+
+The scripts live under `scripts/onboarding/` and are intentionally outside the
+application CLI. They do not run `init-db`, generate documents, submit
+applications, or place real candidate data in tracked directories.
+
+
+`tests/test_create_real_candidate_6_5.py` additionally covers the project-local
+profile generator: identity values, career-priority ordering, employment and
+education records, all-unverified facts, absent salary values, unknown
+immigration status, project-root-relative default output, Git ignore checks,
+permissions, overwrite refusal and `--force`, validation-before-write, and the
+absence of database writes.
+
+
+## Hong Kong market tests
+
+`tests/test_hong_kong_market_6_5.py` verifies the HK enum/config entry,
+Hong Kong location aliases, unknown and human-review-only immigration rules,
+and that the migration allows HK candidate immigration profiles and job rows.
+The migration is not applied to the development database by onboarding scripts.
+
+
+## Atomic migration hardening tests
+
+`tests/test_migration_atomicity_6_5.py` covers transactional 012/013
+application, failure injection, exact schema/data/index/foreign-key/trigger and
+migration-history rollback, retry after failure without manual repair, HK row
+insertion after success, foreign-key checks, PRAGMA restoration, no-op reruns,
+and fail-closed detection of pre-existing partial migration state.
+
+
+The migration runner now executes each file and its `schema_migrations` insert
+inside one explicit `BEGIN IMMEDIATE` transaction. It parses statements with
+`sqlite3.complete_statement` instead of using `executescript`, manages
+`foreign_keys` and `legacy_alter_table` outside the transaction where required,
+restores the connection PRAGMAs afterward, checks `foreign_key_check` before
+commit, and fails closed on pre-existing partial migration state.
+
+
+## Canonical evidence root tests
+
+`tests/test_evidence_root_6_5.py` verifies that the configured evidence root is
+`data/private/evidence`, that an evidence root outside the configured private
+root is rejected, that evidence can flow through onboarding-style private
+storage into document generation, and that identical bytes cannot be silently
+re-ingested as a new record after deletion.

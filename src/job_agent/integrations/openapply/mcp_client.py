@@ -12,9 +12,10 @@ from collections import deque
 from dataclasses import dataclass
 import json
 import logging
-import os
 from pathlib import Path
 from typing import Any
+
+from ...security.environment import build_subprocess_environment
 
 LOG = logging.getLogger(__name__)
 
@@ -72,6 +73,8 @@ class OpenApplyMcpClient:
         self._pending: dict[int, asyncio.Future[dict[str, Any]]] = {}
         self._next_id = 0
         self._notifications: list[dict[str, Any]] = []
+        # Only sanitized summaries are retained. Raw child stderr is never
+        # stored, logged, re-raised, persisted or exposed to a dashboard.
         self._stderr: deque[str] = deque(maxlen=200)
         self.server_info: dict[str, Any] | None = None
         self.server_capabilities: dict[str, Any] | None = None
@@ -98,7 +101,10 @@ class OpenApplyMcpClient:
         if self.connected:
             return
         await self.close()
-        env = dict(os.environ if self.env is None else self.env)
+        # Do not inherit the complete parent environment. The helper copies
+        # only allowlisted launch variables and rejects arbitrary explicit
+        # secrets. OPENAPPLY_HOME is included only when explicitly supplied.
+        env = build_subprocess_environment(self.env)
         self._proc = await asyncio.create_subprocess_exec(
             *self.command,
             stdin=asyncio.subprocess.PIPE,
@@ -129,7 +135,9 @@ class OpenApplyMcpClient:
             try:
                 message = json.loads(text)
             except json.JSONDecodeError as exc:
-                error = McpProtocolError(None, f"non-JSON MCP stdout: {text[:200]}")
+                error = McpProtocolError(
+                    None, f"non-JSON MCP stdout received ({len(text)} bytes)"
+                )
                 for future in self._pending.values():
                     if not future.done():
                         future.set_exception(error)
@@ -163,8 +171,11 @@ class OpenApplyMcpClient:
                 break
             text = line.decode("utf-8", errors="replace").rstrip()
             if text:
-                self._stderr.append(text)
-                LOG.debug("openapply mcp stderr: %s", text)
+                summary = f"stderr output received ({len(text)} bytes)"
+                self._stderr.append(summary)
+                # Never log or retain arbitrary child output. Diagnostics are
+                # bounded and content-free.
+                LOG.debug("openapply mcp %s", summary)
 
     async def _send(self, message: dict[str, Any]) -> None:
         if self._proc is None or self._proc.stdin is None:

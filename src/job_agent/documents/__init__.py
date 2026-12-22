@@ -3,7 +3,9 @@
 from .generation import (
     DocumentGenerationError,
     DocumentGenerationService,
+    GENERATION_POLICY_VERSION,
     GeneratedDocument,
+    document_is_current,
     InsufficientEvidenceError,
 )
 from .render import render_docx, render_pdf
@@ -19,7 +21,9 @@ from .validation import (
 __all__ = [
     "DocumentGenerationError",
     "DocumentGenerationService",
+    "GENERATION_POLICY_VERSION",
     "GeneratedDocument",
+    "document_is_current",
     "InsufficientEvidenceError",
     "render_docx",
     "render_pdf",

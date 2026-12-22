@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -54,7 +56,7 @@ class WorkflowOrchestratorM5Tests(unittest.TestCase):
         self.db = self.db_context.__enter__()
         self.config = load_project_config(ROOT)
         self.candidate = all_markets_verified_candidate()
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         self.all_jobs = load_jobs(ROOT / "data/jobs/synthetic_jobs.json")
         self.job = replace(
             next(job for job in self.all_jobs if job.id == "job_cn_data_001"),
@@ -153,7 +155,7 @@ class WorkflowOrchestratorM5Tests(unittest.TestCase):
             else:
                 profiles.append(profile)
         candidate = replace(self.candidate, immigration_profiles=tuple(profiles))
-        CandidateRepository(self.db).save(candidate)
+        seed_candidate(self.db, candidate)
         sg_job = next(job for job in self.all_jobs if job.id == "job_sg_data_001")
         result = self.orchestrator().run(
             candidate.id,
@@ -166,22 +168,21 @@ class WorkflowOrchestratorM5Tests(unittest.TestCase):
         self.assertIn("immigration", " ".join(outcome.reasons))
         self.assertEqual(ApplicationRepository(self.db).list_for_candidate(candidate.id), [])
 
-    def test_incomplete_candidate_profile_requires_review(self) -> None:
+    def test_missing_salary_does_not_block_scoring(self) -> None:
         salary = tuple(item for item in self.candidate.preferences.salary_expectations if item.market is not Market.CN)
         candidate = replace(
             self.candidate,
             preferences=replace(self.candidate.preferences, salary_expectations=salary),
         )
-        CandidateRepository(self.db).save(candidate)
+        seed_candidate(self.db, candidate)
         result = self.orchestrator().run(
             candidate.id,
             jobs=[self.job],
             options=WorkflowOptions(dry_run=False),
         )
         outcome = result.job_outcomes[0]
-        self.assertEqual(outcome.outcome, "candidate_review")
-        self.assertIn("salary_expectation.CN", " ".join(outcome.reasons))
-        self.assertEqual(ApplicationRepository(self.db).list_for_candidate(candidate.id), [])
+        self.assertNotEqual(outcome.outcome, "candidate_review")
+        self.assertIsNotNone(outcome.score)
 
     def test_conflicted_candidate_facts_block_workflow(self) -> None:
         duplicate = replace(
@@ -191,7 +192,7 @@ class WorkflowOrchestratorM5Tests(unittest.TestCase):
             verification_status=VerificationStatus.UNVERIFIED,
         )
         candidate = replace(self.candidate, achievements=tuple(self.candidate.achievements) + (duplicate,))
-        CandidateRepository(self.db).save(candidate)
+        seed_candidate(self.db, candidate)
         result = self.orchestrator().run(
             candidate.id,
             jobs=[self.job],
@@ -216,7 +217,7 @@ class WorkflowOrchestratorM5Tests(unittest.TestCase):
             self.candidate,
             achievements=(achievement,) + tuple(self.candidate.achievements[1:]),
         )
-        CandidateRepository(self.db).save(candidate)
+        seed_candidate(self.db, candidate)
         result = self.orchestrator().run(
             candidate.id,
             jobs=[self.job],
@@ -286,7 +287,7 @@ class WorkflowOrchestratorM5Tests(unittest.TestCase):
     def test_candidate_evidence_change_invalidates_old_versions_and_requires_review(self) -> None:
         first = self.run_workflow(dry_run=False)
         app_id = first.job_outcomes[0].application_id
-        CandidateRepository(self.db).save(replace(self.candidate, version=2))
+        seed_candidate(self.db, replace(self.candidate, version=2))
         second = self.run_workflow(dry_run=False)
         documents = DocumentRepository(self.db).list_for_application(app_id)
         versions = sorted(document.version for document in documents)

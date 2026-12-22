@@ -42,7 +42,7 @@ class OpenApplyDiscoveryAdapterTests(unittest.TestCase):
         async def scenario():
             client = OpenApplyMcpClient(
                 [sys.executable, str(SERVER)],
-                env={"PATH": "/usr/bin:/bin", "PYTHONPATH": ""},
+                env={"PATH": "/usr/bin:/bin"},
                 request_timeout=5.0,
             )
             try:
@@ -68,7 +68,7 @@ class OpenApplyDiscoveryAdapterTests(unittest.TestCase):
         async def scenario():
             client = OpenApplyMcpClient(
                 [sys.executable, str(SERVER)],
-                env={"PATH": "/usr/bin:/bin", "PYTHONPATH": ""},
+                env={"PATH": "/usr/bin:/bin"},
                 request_timeout=5.0,
             )
             try:

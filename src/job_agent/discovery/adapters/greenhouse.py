@@ -18,6 +18,7 @@ class GreenhouseAdapter:
         self.http = http
         self.normalizer = JobNormalizer(markets)
         self.last_errors: list[str] = []
+        self.last_complete = True
 
     def fetch_board(self, slug: str, company: str | None = None) -> list[Job]:
         data = self.http.get_json(f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs?content=true")
@@ -30,6 +31,7 @@ class GreenhouseAdapter:
         board_name = board.get("name") if isinstance(board, dict) else None
         jobs: list[Job] = []
         self.last_errors = []
+        self.last_complete = True
         for item in data["jobs"]:
             try:
                 if not isinstance(item, dict):
@@ -44,13 +46,13 @@ class GreenhouseAdapter:
                 workplace = next(
                     (
                         metadata.get("value")
-                        for metadata in item.get("metadata", [])
+                        for metadata in (item.get("metadata") or [])
                         if isinstance(metadata, dict) and "workplace" in str(metadata.get("name", "")).lower()
                     ),
                     None,
                 )
                 salary_range = next(
-                    (r for r in item.get("pay_input_ranges", []) if isinstance(r, dict) and r.get("min_cents")),
+                    (r for r in (item.get("pay_input_ranges") or []) if isinstance(r, dict) and r.get("min_cents")),
                     None,
                 )
                 salary = None
@@ -63,6 +65,7 @@ class GreenhouseAdapter:
                     }
                 raw = {
                     "id": f"greenhouse:{slug}:{native_id}",
+                    "source_board": slug,
                     "source_job_id": native_id,
                     "company": company or board_name or item.get("company_name") or title_case_slug(slug),
                     "title": title,
@@ -86,4 +89,6 @@ class GreenhouseAdapter:
                 jobs.append(self.normalizer.normalize_job(raw, source="greenhouse", ats_platform="greenhouse"))
             except (DiscoveryAdapterError, ValueError) as exc:
                 self.last_errors.append(str(exc))
+        if self.last_errors:
+            self.last_complete = False
         return jobs

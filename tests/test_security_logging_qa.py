@@ -38,7 +38,7 @@ class SecurityLoggingQATests(unittest.TestCase):
         secret = "qa-secret-key-should-not-appear"
         config = replace(self.config.settings.deepseek, enabled=True)
         transport = FakeDeepSeekTransport("not json")
-        client = DeepSeekClient(config, api_key=secret, transport=transport)
+        client = DeepSeekClient(config, api_key=secret, transport=transport, allow_direct_api_key=True)
         with self.assertRaises(Exception) as captured:
             client.score_job(self.job, self.candidate)
         self.assertNotIn(secret, str(captured.exception))
@@ -46,7 +46,7 @@ class SecurityLoggingQATests(unittest.TestCase):
     def test_deepseek_client_repr_does_not_contain_key(self) -> None:
         secret = "qa-secret-key-should-not-appear"
         config = replace(self.config.settings.deepseek, enabled=True)
-        client = DeepSeekClient(config, api_key=secret, transport=FakeDeepSeekTransport("{}"))
+        client = DeepSeekClient(config, api_key=secret, transport=FakeDeepSeekTransport("{}"), allow_direct_api_key=True)
         self.assertNotIn(secret, repr(client))
         self.assertNotIn(secret, str(client))
 

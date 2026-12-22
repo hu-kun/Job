@@ -31,12 +31,12 @@ class NormalizationTests(unittest.TestCase):
         self.assertEqual(self.normalizer.infer_market("Toronto, ON, Canada"), Market.CA)
         self.assertEqual(self.normalizer.infer_market("Amsterdam, Netherlands"), Market.NL)
         self.assertIsNone(self.normalizer.infer_market("Remote - APAC"))
-        self.assertIsNone(self.normalizer.infer_market("Hong Kong"))
+        self.assertEqual(self.normalizer.infer_market("Hong Kong"), Market.HK)
 
     def test_explicit_country_code(self) -> None:
         self.assertEqual(self.normalizer.infer_market("", "SG"), Market.SG)
         self.assertEqual(self.normalizer.infer_market("Remote", "CA"), Market.CA)
-        self.assertIsNone(self.normalizer.infer_market("Remote", "HK"))
+        self.assertEqual(self.normalizer.infer_market("Remote", "HK"), Market.HK)
 
     def test_salary_parsing(self) -> None:
         sg = parse_salary("S$9,000 per month", "SGD", "month")

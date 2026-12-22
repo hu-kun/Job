@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from datetime import datetime, timezone
 import sqlite3
@@ -37,7 +39,7 @@ class RetryIdempotencyQATests(unittest.TestCase):
         self.db_context = temporary_database()
         self.db = self.db_context.__enter__()
         self.candidate = all_markets_verified_candidate()
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         self.job = next(job for job in load_jobs(ROOT / "data/jobs/synthetic_jobs.json") if job.id == "job_sg_data_001")
         JobRepository(self.db).upsert(self.job)
         self.app_id = seed_submitted_application(

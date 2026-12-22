@@ -25,7 +25,7 @@ class CandidateProfileValidationTests(unittest.TestCase):
         self.assertFalse(report.complete)
         self.assertIn("identity.email", report.missing)
 
-    def test_missing_salary_for_market_is_reported(self) -> None:
+    def test_missing_salary_is_optional(self) -> None:
         candidate = all_markets_verified_candidate()
         prefs = replace(
             candidate.preferences,
@@ -35,7 +35,7 @@ class CandidateProfileValidationTests(unittest.TestCase):
         )
         candidate = replace(candidate, preferences=prefs)
         report = CandidateKnowledgeBase(candidate).completeness_for_market(Market.NL)
-        self.assertIn("salary_expectation.NL", report.missing)
+        self.assertNotIn("salary_expectation.NL", report.missing)
 
     def test_missing_immigration_profile_is_reported(self) -> None:
         candidate = all_markets_verified_candidate()

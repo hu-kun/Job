@@ -15,10 +15,10 @@ class ConfigTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.config = load_project_config(ROOT)
 
-    def test_five_markets(self) -> None:
+    def test_six_markets(self) -> None:
         self.assertEqual(
             set(self.config.markets.markets),
-            {Market.CN, Market.SG, Market.US, Market.CA, Market.NL},
+            {Market.CN, Market.SG, Market.HK, Market.US, Market.CA, Market.NL},
         )
 
     def test_business_limits(self) -> None:

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from datetime import datetime, timezone
 import sqlite3
@@ -45,7 +47,7 @@ class ApplicationLimitsQATests(unittest.TestCase):
     def setUp(self) -> None:
         self.db = temporary_database()
         self._db = self.db.__enter__()
-        CandidateRepository(self._db).save(self.candidate)
+        seed_candidate(self._db, self.candidate)
         job_repo = JobRepository(self._db)
         for job in self.jobs:
             job_repo.upsert(job)

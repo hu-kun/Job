@@ -299,3 +299,16 @@ versions, scores and policy evaluations, but never authorizes or submits.
 
 **Why:** The workflow must be inspectable before it is allowed to create
 application state. Human approval remains a separate explicit operation.
+
+## ADR-028: Credentials live only in the OS credential store
+
+**Decision:** `CredentialStore` is injected into services. macOS uses Keychain,
+native Windows uses Credential Manager, WSL2 fails closed until an approved
+broker exists, and tests use an in-memory store.
+
+**Why:** Environment variables, YAML, SQLite and files are easy to leak through
+logs, backups, process listings and accidental commits.
+
+**Trade-off:** WSL2 requires a future broker prototype and explicit acceptance
+testing. The macOS and Windows implementations are platform-specific and must
+be tested on their native hosts before production claims.

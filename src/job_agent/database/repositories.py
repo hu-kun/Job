@@ -8,8 +8,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import replace
 import sqlite3
-from typing import Any
+from typing import Any, Iterable
 
 from ..applications.outcomes import SubmissionProtectionError
 from ..applications.state_machine import require_transition
@@ -70,6 +71,34 @@ def _loads(value: str | None, default: Any) -> Any:
         return default
 
 
+def _job_source_board(job: Job) -> str | None:
+    raw = job.raw if isinstance(job.raw, dict) else {}
+    board = raw.get("source_board")
+    if isinstance(board, str) and board.strip():
+        return board.strip()
+    # Older ATS adapters encoded the board slug in raw.id as
+    # "source:board:external-id". This fallback is intentionally limited to
+    # that exact source/id shape; manual imports have no reconcilable board.
+    raw_id = raw.get("id")
+    suffix = f":{job.source_job_id}"
+    prefix = f"{job.source}:"
+    if isinstance(raw_id, str) and raw_id.startswith(prefix) and raw_id.endswith(suffix):
+        board = raw_id[len(prefix):-len(suffix)].strip(":")
+        return board or None
+    return None
+
+
+def _merge_nonempty(existing: Any, incoming: Any) -> Any:
+    if incoming is None or incoming == "" or incoming == [] or incoming == {}:
+        return existing
+    if isinstance(existing, dict) and isinstance(incoming, dict):
+        merged = dict(existing)
+        for key, value in incoming.items():
+            merged[key] = _merge_nonempty(existing.get(key), value)
+        return merged
+    return incoming
+
+
 def _bool(value: Any) -> bool | None:
     if value is None:
         return None
@@ -85,7 +114,7 @@ def _enum(enum_type: type, value: Any):
 
 
 def _verification(value: str) -> VerificationStatus:
-    return VerificationStatus(value)
+    return VerificationStatus.from_storage(value)
 
 
 def _is_valid_validation_report(report: dict[str, Any] | None) -> bool:
@@ -114,322 +143,384 @@ def _iso(value: str | None) -> str | None:
     return value
 
 
+def _strip_verified_candidate(candidate: CandidateProfile) -> CandidateProfile:
+    """Ordinary saves may never write a fact as VERIFIED."""
+    def downgrade(items):
+        return tuple(
+            replace(item, verification_status=VerificationStatus.UNVERIFIED)
+            if item.verification_status is VerificationStatus.VERIFIED else item
+            for item in items
+        )
+
+    return replace(
+        candidate,
+        education=downgrade(candidate.education),
+        employment=downgrade(candidate.employment),
+        achievements=downgrade(candidate.achievements),
+        skills=downgrade(candidate.skills),
+        research=downgrade(candidate.research),
+        immigration_profiles=downgrade(candidate.immigration_profiles),
+        resumes=downgrade(candidate.resumes),
+        cover_letter_templates=downgrade(candidate.cover_letter_templates),
+        verified_answers=tuple(
+            replace(item, verified=False, review_required=True)
+            if item.verified else item
+            for item in candidate.verified_answers
+        ),
+        preferences=replace(
+            candidate.preferences,
+            salary_expectations=tuple(
+                replace(item, verified=False) if item.verified else item
+                for item in candidate.preferences.salary_expectations
+            ),
+        ),
+    )
+
+
 class CandidateRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    def save(self, candidate: CandidateProfile) -> None:
-        with self.db.transaction() as conn:
-            identity = candidate.identity
+    def save(
+        self,
+        candidate: CandidateProfile,
+        *,
+        conn: sqlite3.Connection | None = None,
+    ) -> None:
+        # The ordinary repository path always downgrades verification claims.
+        # CandidateVerificationService uses _save_verified after validating
+        # ownership, evidence links and artifact integrity.
+        candidate = _strip_verified_candidate(candidate)
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                self._save(own, candidate)
+            return
+        self._save(conn, candidate)
+
+    def _save_verified(
+        self,
+        candidate: CandidateProfile,
+        *,
+        conn: sqlite3.Connection | None = None,
+    ) -> None:
+        """Internal verified write path; only CandidateProvenanceService may use it."""
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                self._save(own, candidate)
+            return
+        self._save(conn, candidate)
+
+    def _save(self, conn: sqlite3.Connection, candidate: CandidateProfile) -> None:
+        identity = candidate.identity
+        conn.execute(
+            """
+            INSERT INTO candidate_profile (
+                id, version, full_name, preferred_name, email, phone,
+                current_country, current_city, linkedin_url, github_url,
+                website_url, summary, created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                version = excluded.version,
+                full_name = excluded.full_name,
+                preferred_name = excluded.preferred_name,
+                email = excluded.email,
+                phone = excluded.phone,
+                current_country = excluded.current_country,
+                current_city = excluded.current_city,
+                linkedin_url = excluded.linkedin_url,
+                github_url = excluded.github_url,
+                website_url = excluded.website_url,
+                summary = excluded.summary,
+                updated_at = excluded.updated_at
+            """,
+            (
+                candidate.id,
+                candidate.version,
+                identity.full_name,
+                identity.preferred_name,
+                identity.email,
+                identity.phone,
+                identity.current_country,
+                identity.current_city,
+                identity.linkedin_url,
+                identity.github_url,
+                identity.website_url,
+                identity.summary,
+                candidate.created_at,
+                candidate.updated_at,
+            ),
+        )
+
+        for table in (
+            "achievements",
+            "education",
+            "employment_history",
+            "candidate_skills",
+            "research_experience",
+            "career_preferences",
+            "immigration_profiles",
+            "resumes",
+            "cover_letter_templates",
+            "verified_application_answers",
+        ):
+            conn.execute(f"DELETE FROM {table} WHERE candidate_id = ?", (candidate.id,))
+
+        for item in candidate.education:
             conn.execute(
                 """
-                INSERT INTO candidate_profile (
-                    id, version, full_name, preferred_name, email, phone,
-                    current_country, current_city, linkedin_url, github_url,
-                    website_url, summary, created_at, updated_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO UPDATE SET
-                    version = excluded.version,
-                    full_name = excluded.full_name,
-                    preferred_name = excluded.preferred_name,
-                    email = excluded.email,
-                    phone = excluded.phone,
-                    current_country = excluded.current_country,
-                    current_city = excluded.current_city,
-                    linkedin_url = excluded.linkedin_url,
-                    github_url = excluded.github_url,
-                    website_url = excluded.website_url,
-                    summary = excluded.summary,
-                    updated_at = excluded.updated_at
+                INSERT INTO education (
+                    id, candidate_id, institution, degree, discipline,
+                    start_date, end_date, location, verification_status, evidence,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
+                    item.id,
                     candidate.id,
-                    candidate.version,
-                    identity.full_name,
-                    identity.preferred_name,
-                    identity.email,
-                    identity.phone,
-                    identity.current_country,
-                    identity.current_city,
-                    identity.linkedin_url,
-                    identity.github_url,
-                    identity.website_url,
-                    identity.summary,
-                    candidate.created_at,
-                    candidate.updated_at,
+                    item.institution,
+                    item.degree,
+                    item.discipline,
+                    item.start_date,
+                    item.end_date,
+                    item.location,
+                    item.verification_status.value,
+                    item.evidence,
+                    item.created_at,
+                    item.updated_at,
                 ),
             )
 
-            for table in (
-                "achievements",
-                "education",
-                "employment_history",
-                "candidate_skills",
-                "research_experience",
-                "career_preferences",
-                "immigration_profiles",
-                "resumes",
-                "cover_letter_templates",
-                "verified_application_answers",
-            ):
-                conn.execute(f"DELETE FROM {table} WHERE candidate_id = ?", (candidate.id,))
-
-            for item in candidate.education:
-                conn.execute(
-                    """
-                    INSERT INTO education (
-                        id, candidate_id, institution, degree, discipline,
-                        start_date, end_date, location, verification_status, evidence,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.institution,
-                        item.degree,
-                        item.discipline,
-                        item.start_date,
-                        item.end_date,
-                        item.location,
-                        item.verification_status.value,
-                        item.evidence,
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
-
-            for item in candidate.employment:
-                conn.execute(
-                    """
-                    INSERT INTO employment_history (
-                        id, candidate_id, employer, title, location, start_date,
-                        end_date, is_current, summary, verification_status, evidence,
-                        allows_concurrent, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.employer,
-                        item.title,
-                        item.location,
-                        item.start_date,
-                        item.end_date,
-                        int(item.is_current),
-                        item.summary,
-                        item.verification_status.value,
-                        item.evidence,
-                        int(item.allows_concurrent),
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
-
-            for item in candidate.achievements:
-                conn.execute(
-                    """
-                    INSERT INTO achievements (
-                        id, candidate_id, employment_id, title, description,
-                        metric_value, metric_unit, verification_status, evidence,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.employment_id,
-                        item.title,
-                        item.description,
-                        item.metric_value,
-                        item.metric_unit,
-                        item.verification_status.value,
-                        item.evidence,
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
-
-            for item in candidate.skills:
-                conn.execute(
-                    """
-                    INSERT INTO candidate_skills (
-                        id, candidate_id, name, category, verification_status, evidence,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.name,
-                        item.category,
-                        item.verification_status.value,
-                        item.evidence,
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
-
-            for item in candidate.research:
-                conn.execute(
-                    """
-                    INSERT INTO research_experience (
-                        id, candidate_id, institution, role, topic, start_date,
-                        end_date, description, verification_status, evidence,
-                        created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.institution,
-                        item.role,
-                        item.topic,
-                        item.start_date,
-                        item.end_date,
-                        item.description,
-                        item.verification_status.value,
-                        item.evidence,
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
-
-            preferences = candidate.preferences
+        for item in candidate.employment:
             conn.execute(
                 """
-                INSERT INTO career_preferences (
-                    id, candidate_id, target_titles_json, job_families_json,
-                    preferred_countries_json, preferred_cities_json,
-                    work_arrangements_json, employment_types_json,
-                    seniority_targets_json, industries_json,
-                    excluded_employers_json, salary_expectations_json, notes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO employment_history (
+                    id, candidate_id, employer, title, location, start_date,
+                    end_date, is_current, summary, verification_status, evidence,
+                    allows_concurrent, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    f"pref_{candidate.id}",
+                    item.id,
                     candidate.id,
-                    _json(list(preferences.target_titles)),
-                    _json(list(preferences.job_families)),
-                    _json([market.value for market in preferences.preferred_countries]),
-                    _json(list(preferences.preferred_cities)),
-                    _json([item.value for item in preferences.work_arrangements]),
-                    _json([item.value for item in preferences.employment_types]),
-                    _json(list(preferences.seniority_targets)),
-                    _json(list(preferences.industries)),
-                    _json(list(preferences.excluded_employers)),
-                    _json([
-                        {
-                            "market": item.market.value,
-                            "currency": item.currency,
-                            "amount": item.amount,
-                            "period": item.period,
-                            "verified": item.verified,
-                            "source": item.source,
-                            "notes": item.notes,
-                        }
-                        for item in preferences.salary_expectations
-                    ]),
-                    preferences.notes,
+                    item.employer,
+                    item.title,
+                    item.location,
+                    item.start_date,
+                    item.end_date,
+                    int(item.is_current),
+                    item.summary,
+                    item.verification_status.value,
+                    item.evidence,
+                    int(item.allows_concurrent),
+                    item.created_at,
+                    item.updated_at,
                 ),
             )
 
-            for item in candidate.immigration_profiles:
-                conn.execute(
-                    """
-                    INSERT INTO immigration_profiles (
-                        id, candidate_id, country_code, citizenship_country,
-                        current_residence_country, residence_status,
-                        work_authorization_status, work_permit_eligibility,
-                        requires_employer_sponsorship, existing_work_permit_type,
-                        existing_work_permit_expiry, employer_sponsorship_available,
-                        verification_status, evidence, notes, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.market.value,
-                        item.citizenship_country,
-                        item.current_residence_country,
-                        item.residence_status,
-                        item.work_authorization_status.value if item.work_authorization_status else None,
-                        item.work_permit_eligibility.value if item.work_permit_eligibility else None,
-                        _int(item.requires_employer_sponsorship),
-                        item.existing_work_permit_type,
-                        item.existing_work_permit_expiry,
-                        _int(item.employer_sponsorship_available),
-                        item.verification_status.value,
-                        item.evidence,
-                        item.notes,
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
+        for item in candidate.achievements:
+            conn.execute(
+                """
+                INSERT INTO achievements (
+                    id, candidate_id, employment_id, title, description,
+                    metric_value, metric_unit, verification_status, evidence,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.employment_id,
+                    item.title,
+                    item.description,
+                    item.metric_value,
+                    item.metric_unit,
+                    item.verification_status.value,
+                    item.evidence,
+                    item.created_at,
+                    item.updated_at,
+                ),
+            )
 
-            for item in candidate.resumes:
-                conn.execute(
-                    """
-                    INSERT INTO resumes (
-                        id, candidate_id, name, file_path, file_format, is_master,
-                        target_family, verification_status, created_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.name,
-                        item.file_path,
-                        item.format.value,
-                        int(item.is_master),
-                        item.target_family,
-                        item.verification_status.value,
-                        item.created_at,
-                    ),
-                )
+        for item in candidate.skills:
+            conn.execute(
+                """
+                INSERT INTO candidate_skills (
+                    id, candidate_id, name, category, verification_status, evidence,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.name,
+                    item.category,
+                    item.verification_status.value,
+                    item.evidence,
+                    item.created_at,
+                    item.updated_at,
+                ),
+            )
 
-            for item in candidate.cover_letter_templates:
-                conn.execute(
-                    """
-                    INSERT INTO cover_letter_templates (
-                        id, candidate_id, name, file_path, file_format,
-                        target_family, verification_status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.name,
-                        item.file_path,
-                        item.format.value,
-                        item.target_family,
-                        item.verification_status.value,
-                    ),
-                )
+        for item in candidate.research:
+            conn.execute(
+                """
+                INSERT INTO research_experience (
+                    id, candidate_id, institution, role, topic, start_date,
+                    end_date, description, verification_status, evidence,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.institution,
+                    item.role,
+                    item.topic,
+                    item.start_date,
+                    item.end_date,
+                    item.description,
+                    item.verification_status.value,
+                    item.evidence,
+                    item.created_at,
+                    item.updated_at,
+                ),
+            )
 
-            for item in candidate.verified_answers:
-                conn.execute(
-                    """
-                    INSERT INTO verified_application_answers (
-                        id, candidate_id, question_key, question_text, answer_text,
-                        category, verified, review_required, evidence, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        item.id,
-                        candidate.id,
-                        item.question_key,
-                        item.question_text,
-                        item.answer_text,
-                        item.category.value,
-                        int(item.verified),
-                        int(item.review_required),
-                        item.evidence,
-                        item.created_at,
-                        item.updated_at,
-                    ),
-                )
+        preferences = candidate.preferences
+        conn.execute(
+            """
+            INSERT INTO career_preferences (
+                id, candidate_id, target_titles_json, job_families_json,
+                preferred_countries_json, preferred_cities_json,
+                work_arrangements_json, employment_types_json,
+                seniority_targets_json, industries_json,
+                excluded_employers_json, salary_expectations_json, notes
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                f"pref_{candidate.id}",
+                candidate.id,
+                _json(list(preferences.target_titles)),
+                _json(list(preferences.job_families)),
+                _json([market.value for market in preferences.preferred_countries]),
+                _json(list(preferences.preferred_cities)),
+                _json([item.value for item in preferences.work_arrangements]),
+                _json([item.value for item in preferences.employment_types]),
+                _json(list(preferences.seniority_targets)),
+                _json(list(preferences.industries)),
+                _json(list(preferences.excluded_employers)),
+                _json([
+                    {
+                        "market": item.market.value,
+                        "currency": item.currency,
+                        "amount": item.amount,
+                        "period": item.period,
+                        "verified": item.verified,
+                        "source": item.source,
+                        "notes": item.notes,
+                    }
+                    for item in preferences.salary_expectations
+                ]),
+                preferences.notes,
+            ),
+        )
+
+        for item in candidate.immigration_profiles:
+            conn.execute(
+                """
+                INSERT INTO immigration_profiles (
+                    id, candidate_id, country_code, citizenship_country,
+                    current_residence_country, residence_status,
+                    work_authorization_status, work_permit_eligibility,
+                    requires_employer_sponsorship, existing_work_permit_type,
+                    existing_work_permit_expiry, employer_sponsorship_available,
+                    verification_status, evidence, notes, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.market.value,
+                    item.citizenship_country,
+                    item.current_residence_country,
+                    item.residence_status,
+                    item.work_authorization_status.value if item.work_authorization_status else None,
+                    item.work_permit_eligibility.value if item.work_permit_eligibility else None,
+                    _int(item.requires_employer_sponsorship),
+                    item.existing_work_permit_type,
+                    item.existing_work_permit_expiry,
+                    _int(item.employer_sponsorship_available),
+                    item.verification_status.value,
+                    item.evidence,
+                    item.notes,
+                    item.created_at,
+                    item.updated_at,
+                ),
+            )
+
+        for item in candidate.resumes:
+            conn.execute(
+                """
+                INSERT INTO resumes (
+                    id, candidate_id, name, file_path, file_format, is_master,
+                    target_family, verification_status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.name,
+                    item.file_path,
+                    item.format.value,
+                    int(item.is_master),
+                    item.target_family,
+                    item.verification_status.value,
+                    item.created_at,
+                ),
+            )
+
+        for item in candidate.cover_letter_templates:
+            conn.execute(
+                """
+                INSERT INTO cover_letter_templates (
+                    id, candidate_id, name, file_path, file_format,
+                    target_family, verification_status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.name,
+                    item.file_path,
+                    item.format.value,
+                    item.target_family,
+                    item.verification_status.value,
+                ),
+            )
+
+        for item in candidate.verified_answers:
+            conn.execute(
+                """
+                INSERT INTO verified_application_answers (
+                    id, candidate_id, question_key, question_text, answer_text,
+                    category, verified, review_required, evidence, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    item.id,
+                    candidate.id,
+                    item.question_key,
+                    item.question_text,
+                    item.answer_text,
+                    item.category.value,
+                    int(item.verified),
+                    int(item.review_required),
+                    item.evidence,
+                    item.created_at,
+                    item.updated_at,
+                ),
+            )
 
     def get(self, candidate_id: str) -> CandidateProfile | None:
         with self.db.connect() as conn:
@@ -664,11 +755,11 @@ class JobRepository:
     def __init__(self, db: Database):
         self.db = db
 
-    def upsert(self, job: Job) -> str:
-        with self.db.transaction() as conn:
-            existing = conn.execute(
+    def find_by_dedupe(self, job: Job) -> Job | None:
+        with self.db.connect() as conn:
+            row = conn.execute(
                 """
-                SELECT id FROM jobs
+                SELECT * FROM jobs
                 WHERE dedupe_key = ?
                    OR (source = ? AND source_job_id = ?)
                    OR apply_url = ?
@@ -676,34 +767,143 @@ class JobRepository:
                 """,
                 (job.dedupe_key, job.source, job.source_job_id, job.apply_url),
             ).fetchone()
+        return self._row_to_job(row) if row else None
+
+    def update_by_id(self, job: Job) -> None:
+        """Update an existing job selected by the fixture seeder after ownership validation."""
+        with self.db.transaction(immediate=True) as conn:
+            conn.execute(
+                """
+                UPDATE jobs SET
+                    source = ?, source_job_id = ?, employer = ?, title = ?,
+                    description = ?, location_text = ?, city = ?, country_code = ?,
+                    employment_type = ?, work_arrangement = ?, seniority = ?,
+                    salary_min = ?, salary_max = ?, salary_currency = ?, salary_period = ?,
+                    apply_url = ?, posting_url = ?, ats_platform = ?,
+                    required_qualifications_json = ?, posted_at = ?, last_seen_at = ?,
+                    is_open = ?, employer_sponsors_visa = ?, dedupe_key = ?,
+                    raw_json = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    job.source, job.source_job_id, job.employer, job.title,
+                    job.description, job.location_text, job.city,
+                    job.country_code.value if job.country_code else None,
+                    job.employment_type.value, job.work_arrangement.value, job.seniority,
+                    job.salary_min, job.salary_max, job.salary_currency, job.salary_period,
+                    job.apply_url, job.posting_url, job.ats_platform,
+                    _json(list(job.required_qualifications)), job.posted_at, job.last_seen_at,
+                    int(job.is_open), _int(job.employer_sponsors_visa), job.dedupe_key,
+                    _json(job.raw) if job.raw is not None else None, utc_now(), job.id,
+                ),
+            )
+
+    def upsert(self, job: Job) -> str:
+        job_id, _ = self.upsert_with_status(job)
+        return job_id
+
+    def upsert_with_status(self, job: Job) -> tuple[str, str]:
+        """Upsert a job and report whether its substantive data changed."""
+        with self.db.transaction() as conn:
+            existing = conn.execute(
+                "SELECT * FROM jobs WHERE source = ? AND source_job_id = ? LIMIT 1",
+                (job.source, job.source_job_id),
+            ).fetchone()
+            if existing is None:
+                existing = conn.execute(
+                    "SELECT * FROM jobs WHERE dedupe_key = ? LIMIT 1", (job.dedupe_key,)
+                ).fetchone()
+            if existing is None:
+                existing = conn.execute(
+                    "SELECT * FROM jobs WHERE apply_url = ? LIMIT 1", (job.apply_url,)
+                ).fetchone()
+            board = _job_source_board(job)
             if existing is not None:
-                job_id = existing["id"]
+                prior = self._row_to_job(existing)
+                prior_board = existing["source_board"] or _job_source_board(prior)
+                if (
+                    prior.source == job.source
+                    and prior.source_job_id == job.source_job_id
+                    and prior_board is not None
+                    and board is not None
+                    and prior_board != board
+                ):
+                    raise ValueError(
+                        "Source job ID is already owned by another board; existing row was left unchanged."
+                    )
+                same_source_identity = (
+                    prior.source == job.source
+                    and prior.source_job_id == job.source_job_id
+                    and (prior_board is None or board is None or prior_board == board)
+                )
+                merged_raw = _merge_nonempty(prior.raw or {}, job.raw or {})
+                if isinstance(merged_raw, dict) and prior_board:
+                    merged_raw.setdefault("source_board", prior_board)
+                merged = replace(
+                    prior,
+                    # Empty fields in partial ATS records must not erase stored data.
+                    employer=job.employer or prior.employer,
+                    title=job.title or prior.title,
+                    description=job.description or prior.description,
+                    location_text=job.location_text or prior.location_text,
+                    city=job.city or prior.city,
+                    country_code=job.country_code or prior.country_code,
+                    employment_type=job.employment_type if job.employment_type.value != "unknown" else prior.employment_type,
+                    work_arrangement=job.work_arrangement if job.work_arrangement.value != "unknown" else prior.work_arrangement,
+                    seniority=job.seniority or prior.seniority,
+                    salary_min=job.salary_min if job.salary_min is not None else prior.salary_min,
+                    salary_max=job.salary_max if job.salary_max is not None else prior.salary_max,
+                    salary_currency=job.salary_currency or prior.salary_currency,
+                    salary_period=job.salary_period or prior.salary_period,
+                    # Keep the first known ATS URLs and external identity. They
+                    # are the stable provenance anchors for a persisted job.
+                    apply_url=prior.apply_url or job.apply_url,
+                    posting_url=prior.posting_url or job.posting_url,
+                    ats_platform=prior.ats_platform or job.ats_platform,
+                    required_qualifications=job.required_qualifications or prior.required_qualifications,
+                    posted_at=job.posted_at or prior.posted_at,
+                    # A hit from this same source identity proves it was seen now.
+                    last_seen_at=job.last_seen_at if same_source_identity and job.last_seen_at else prior.last_seen_at,
+                    is_open=job.is_open if same_source_identity else prior.is_open,
+                    employer_sponsors_visa=(
+                        job.employer_sponsors_visa
+                        if same_source_identity and job.employer_sponsors_visa is not None
+                        else prior.employer_sponsors_visa
+                    ),
+                    raw=merged_raw if merged_raw else prior.raw,
+                )
+                merged_board = board if same_source_identity and board else prior_board
+                changed = any(
+                    getattr(prior, field) != getattr(merged, field)
+                    for field in (
+                        "employer", "title", "description", "location_text", "city",
+                        "country_code", "employment_type", "work_arrangement", "seniority",
+                        "salary_min", "salary_max", "salary_currency", "salary_period",
+                        "apply_url", "posting_url", "required_qualifications", "posted_at",
+                        "is_open", "employer_sponsors_visa", "raw",
+                    )
+                ) or prior_board != merged_board or bool(existing["stale_at"] and same_source_identity)
                 conn.execute(
-                    """
-                    UPDATE jobs SET
-                        source = ?, source_job_id = ?, employer = ?, title = ?,
-                        description = ?, location_text = ?, city = ?, country_code = ?,
-                        employment_type = ?, work_arrangement = ?, seniority = ?,
-                        salary_min = ?, salary_max = ?, salary_currency = ?, salary_period = ?,
-                        apply_url = ?, posting_url = ?, ats_platform = ?,
-                        required_qualifications_json = ?, posted_at = ?, last_seen_at = ?,
-                        is_open = ?, employer_sponsors_visa = ?, dedupe_key = ?,
-                        raw_json = ?, updated_at = ?
-                    WHERE id = ?
-                    """,
+                    """UPDATE jobs SET
+                        employer=?,title=?,description=?,location_text=?,city=?,country_code=?,
+                        employment_type=?,work_arrangement=?,seniority=?,salary_min=?,salary_max=?,
+                        salary_currency=?,salary_period=?,apply_url=?,posting_url=?,
+                        required_qualifications_json=?,posted_at=?,last_seen_at=?,is_open=?,
+                        employer_sponsors_visa=?,raw_json=?,source_board=?,stale_at=?,updated_at=?
+                        WHERE id=?""",
                     (
-                        job.source, job.source_job_id, job.employer, job.title,
-                        job.description, job.location_text, job.city,
-                        job.country_code.value if job.country_code else None,
-                        job.employment_type.value, job.work_arrangement.value, job.seniority,
-                        job.salary_min, job.salary_max, job.salary_currency, job.salary_period,
-                        job.apply_url, job.posting_url, job.ats_platform,
-                        _json(list(job.required_qualifications)), job.posted_at, job.last_seen_at,
-                        int(job.is_open), _int(job.employer_sponsors_visa), job.dedupe_key,
-                        _json(job.raw) if job.raw is not None else None, utc_now(), job_id,
+                        merged.employer, merged.title, merged.description, merged.location_text,
+                        merged.city, merged.country_code.value if merged.country_code else None,
+                        merged.employment_type.value, merged.work_arrangement.value, merged.seniority,
+                        merged.salary_min, merged.salary_max, merged.salary_currency, merged.salary_period,
+                        merged.apply_url, merged.posting_url, _json(list(merged.required_qualifications)),
+                        merged.posted_at, merged.last_seen_at, int(merged.is_open),
+                        _int(merged.employer_sponsors_visa), _json(merged.raw) if merged.raw is not None else None,
+                        merged_board, None if same_source_identity and merged.is_open else existing["stale_at"],
+                        utc_now(), existing["id"],
                     ),
                 )
-                return job_id
+                return existing["id"], "refreshed" if changed else "unchanged"
 
             conn.execute(
                 """
@@ -714,8 +914,8 @@ class JobRepository:
                     salary_currency, salary_period, apply_url, posting_url,
                     ats_platform, required_qualifications_json, posted_at,
                     discovered_at, last_seen_at, is_open, employer_sponsors_visa,
-                    dedupe_key, raw_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    dedupe_key, raw_json, source_board, stale_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
                 """,
                 (
                     job.id, job.source, job.source_job_id, job.employer, job.title,
@@ -728,11 +928,15 @@ class JobRepository:
                     job.discovered_at, job.last_seen_at, int(job.is_open),
                     _int(job.employer_sponsors_visa), job.dedupe_key,
                     _json(job.raw) if job.raw is not None else None,
+                    board,
                 ),
             )
-            return job.id
+            return job.id, "new"
 
     def _row_to_job(self, row: sqlite3.Row) -> Job:
+        raw = _loads(row["raw_json"], None)
+        if isinstance(raw, dict) and "source_board" in row.keys() and row["source_board"]:
+            raw = {**raw, "source_board": row["source_board"]}
         return Job(
             id=row["id"],
             source=row["source"],
@@ -759,7 +963,7 @@ class JobRepository:
             last_seen_at=row["last_seen_at"],
             is_open=bool(row["is_open"]),
             employer_sponsors_visa=_bool(row["employer_sponsors_visa"]),
-            raw=_loads(row["raw_json"], None),
+            raw=raw,
         )
 
     def get(self, job_id: str) -> Job | None:
@@ -773,6 +977,83 @@ class JobRepository:
                 "SELECT * FROM jobs WHERE is_open = 1 ORDER BY discovered_at DESC"
             ).fetchall()
         return [self._row_to_job(row) for row in rows]
+
+    def list_with_status(self) -> list[tuple[Job, str]]:
+        with self.db.connect() as conn:
+            rows = conn.execute("SELECT * FROM jobs ORDER BY discovered_at DESC").fetchall()
+        return [
+            (self._row_to_job(row), "open" if row["is_open"] else "stale" if row["stale_at"] else "closed")
+            for row in rows
+        ]
+
+    def refresh_seen(
+        self,
+        jobs: Iterable[Job],
+        *,
+        source: str,
+        board: str,
+        markets: set[str],
+        excluded_identities: set[tuple[str, str]] | None = None,
+    ) -> dict[str, int]:
+        """Refresh existing rows returned by a board, including title-filtered jobs."""
+        counts = {"refreshed": 0, "unchanged": 0}
+        excluded_identities = excluded_identities or set()
+        with self.db.transaction(immediate=True) as conn:
+            for job in jobs:
+                if job.source != source or not job.country_code or job.country_code.value not in markets:
+                    continue
+                if (job.source, job.source_job_id) in excluded_identities:
+                    continue
+                row = conn.execute(
+                    "SELECT * FROM jobs WHERE source=? AND source_job_id=? LIMIT 1",
+                    (source, job.source_job_id),
+                ).fetchone()
+                if row is None:
+                    continue
+                stored = self._row_to_job(row)
+                row_board = row["source_board"] or _job_source_board(stored)
+                if row_board != board:
+                    continue
+                was_current = bool(row["is_open"]) and row["stale_at"] is None
+                conn.execute(
+                    "UPDATE jobs SET last_seen_at=?, is_open=1, stale_at=NULL, source_board=?, updated_at=? WHERE id=?",
+                    (job.last_seen_at, board, utc_now(), row["id"]),
+                )
+                counts["unchanged" if was_current else "refreshed"] += 1
+        return counts
+
+    def reconcile_boards(
+        self,
+        scopes: Iterable[tuple[str, str, set[str], set[str]]],
+        *,
+        complete_run: bool,
+    ) -> int:
+        """Reconcile several boards atomically after a complete multi-board run."""
+        if not complete_run:
+            return 0
+        now = utc_now()
+        stale_ids: list[tuple[str, str]] = []
+        with self.db.transaction(immediate=True) as conn:
+            for source, board, markets, observed_ids in scopes:
+                rows = conn.execute(
+                    "SELECT * FROM jobs WHERE source=? AND is_open=1", (source,)
+                ).fetchall()
+                for row in rows:
+                    if row["country_code"] not in markets or row["source_job_id"] in observed_ids:
+                        continue
+                    job = self._row_to_job(row)
+                    stored_board = row["source_board"] or _job_source_board(job)
+                    if stored_board == board:
+                        stale_ids.append((row["id"], board))
+            updated = 0
+            for job_id, board in stale_ids:
+                cursor = conn.execute(
+                    "UPDATE jobs SET is_open=0, stale_at=?, source_board=COALESCE(source_board, ?), updated_at=? "
+                    "WHERE id=? AND is_open=1",
+                    (now, board, now, job_id),
+                )
+                updated += cursor.rowcount
+            return updated
 
     def count(self) -> int:
         with self.db.connect() as conn:
@@ -810,6 +1091,29 @@ class JobScoreRepository:
             )
         return score_id
 
+    def get(self, job_id: str, scoring_model: str, prompt_version: str) -> JobScore | None:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM job_scores
+                WHERE job_id = ? AND scoring_model = ? AND prompt_version = ?
+                """,
+                (job_id, scoring_model, prompt_version),
+            ).fetchone()
+        if row is None:
+            return None
+        return JobScore(
+            job_id=row["job_id"],
+            stage_b_score=row["stage_b_score"],
+            subscores=_loads(row["subscores_json"], {}),
+            explanation=row["explanation"],
+            scoring_model=row["scoring_model"],
+            prompt_version=row["prompt_version"],
+            scored_at=row["scored_at"],
+            job_description_snapshot=row["job_description_snapshot"],
+            stage_a_passed=_bool(row["stage_a_passed"]),
+        )
+
     def latest_for_job(self, job_id: str) -> JobScore | None:
         with self.db.connect() as conn:
             row = conn.execute(
@@ -830,6 +1134,53 @@ class JobScoreRepository:
             stage_a_passed=_bool(row["stage_a_passed"]),
         )
 
+
+class JobRequirementExtractionRepository:
+    """Persistent cache for deterministic job requirement extraction."""
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def get(self, job_id: str, source_hash: str, policy_version: str) -> dict | None:
+        with self.db.connect() as conn:
+            row = conn.execute(
+                """
+                SELECT extraction_status, requirements_json, extracted_at
+                FROM job_requirement_extractions
+                WHERE job_id = ? AND source_hash = ? AND policy_version = ?
+                """,
+                (job_id, source_hash, policy_version),
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "status": row["extraction_status"],
+            "requirements": _loads(row["requirements_json"], []),
+            "extracted_at": row["extracted_at"],
+        }
+
+    def save(
+        self,
+        job_id: str,
+        source_hash: str,
+        policy_version: str,
+        extraction_status: str,
+        requirements: list[dict],
+        extracted_at: str,
+    ) -> None:
+        with self.db.transaction() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO job_requirement_extractions (
+                    job_id, source_hash, policy_version, extraction_status,
+                    requirements_json, extracted_at
+                ) VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    job_id, source_hash, policy_version, extraction_status,
+                    _json(requirements), extracted_at,
+                ),
+            )
 
 class ApplicationRepository:
     def __init__(self, db: Database):
@@ -1171,6 +1522,15 @@ class DocumentRepository:
             ).fetchall()
         return [self._row_to_document(row) for row in rows]
 
+    def list_standalone_resumes(self, candidate_id: str, job_id: str) -> list[DocumentRecord]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                """SELECT * FROM documents WHERE candidate_id = ? AND job_id = ?
+                   AND application_id IS NULL AND document_type = 'resume' ORDER BY version""",
+                (candidate_id, job_id),
+            ).fetchall()
+        return [self._row_to_document(row) for row in rows]
+
     def next_version(self, application_id: str, document_type: DocumentType) -> int:
         with self.db.connect() as conn:
             row = conn.execute(
@@ -1179,13 +1539,29 @@ class DocumentRepository:
             ).fetchone()
         return int(row[0] or 0) + 1
 
-    def invalidate_for_candidate_version(self, candidate_id: str, current_version: int) -> int:
+    def invalidate_for_candidate_version(
+        self,
+        candidate_id: str,
+        current_version: int,
+        *,
+        conn: sqlite3.Connection | None = None,
+    ) -> int:
         """Invalidate documents validated against older candidate evidence."""
-        with self.db.connect() as conn:
-            rows = conn.execute(
-                "SELECT * FROM documents WHERE candidate_id = ?",
-                (candidate_id,),
-            ).fetchall()
+        if conn is None:
+            with self.db.transaction(immediate=True) as own:
+                return self._invalidate_for_candidate_version(own, candidate_id, current_version)
+        return self._invalidate_for_candidate_version(conn, candidate_id, current_version)
+
+    def _invalidate_for_candidate_version(
+        self,
+        conn: sqlite3.Connection,
+        candidate_id: str,
+        current_version: int,
+    ) -> int:
+        rows = conn.execute(
+            "SELECT * FROM documents WHERE candidate_id = ?",
+            (candidate_id,),
+        ).fetchall()
         invalidated = 0
         for row in rows:
             report = _loads(row["validation_report_json"], {})
@@ -1202,12 +1578,11 @@ class DocumentRepository:
                 ),
                 "candidate_version": current_version,
             })
-            with self.db.transaction() as conn:
-                conn.execute(
-                    "UPDATE documents SET validation_status = ?, validation_report_json = ?, updated_at = ? WHERE id = ?",
-                    (DocumentValidationStatus.PENDING.value, _json(updated_report), utc_now(), document.id),
-                )
-                _bump_application_version(conn, document.application_id)
+            conn.execute(
+                "UPDATE documents SET validation_status = ?, validation_report_json = ?, updated_at = ? WHERE id = ?",
+                (DocumentValidationStatus.PENDING.value, _json(updated_report), utc_now(), document.id),
+            )
+            _bump_application_version(conn, document.application_id)
             invalidated += 1
         return invalidated
 
@@ -1292,6 +1667,8 @@ def _audit_payload(record: AuditRecord) -> str:
         "policy_decision": record.policy_decision,
         "timestamp": record.timestamp,
         "confirmation_evidence": record.confirmation_evidence,
+        **({"candidate_id": record.candidate_id} if record.payload_version >= 1 else {}),
+        **({"operation_id": record.operation_id} if record.payload_version >= 1 else {}),
     })
 
 
@@ -1306,6 +1683,13 @@ class AuditRepository:
         return self._append(conn, record)
 
     def _append(self, conn: sqlite3.Connection, record: AuditRecord) -> AuditRecord:
+        if record.operation_id:
+            existing = conn.execute(
+                "SELECT * FROM audit_logs WHERE operation_id = ?",
+                (record.operation_id,),
+            ).fetchone()
+            if existing is not None:
+                return self._row_to_audit(existing)
         previous = conn.execute(
             "SELECT record_hash FROM audit_logs ORDER BY rowid DESC LIMIT 1"
         ).fetchone()
@@ -1328,6 +1712,9 @@ class AuditRepository:
             previous_hash=previous_hash,
             record_hash=record_hash,
             confirmation_evidence=record.confirmation_evidence,
+            candidate_id=record.candidate_id,
+            payload_version=record.payload_version,
+            operation_id=record.operation_id,
         )
         conn.execute(
             """
@@ -1335,8 +1722,9 @@ class AuditRepository:
                 id, application_id, job_id, event_type, actor,
                 candidate_profile_version, document_versions_json,
                 answers_json, policy_decision_json, timestamp,
-                previous_hash, record_hash, confirmation_evidence
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                candidate_id, previous_hash, record_hash, confirmation_evidence,
+                payload_version, operation_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 audit.id, audit.application_id, audit.job_id,
@@ -1344,11 +1732,47 @@ class AuditRepository:
                 audit.candidate_profile_version,
                 _json(audit.document_versions), _json(audit.answers),
                 _json(audit.policy_decision), audit.timestamp,
-                audit.previous_hash, audit.record_hash,
-                audit.confirmation_evidence,
+                audit.candidate_id, audit.previous_hash, audit.record_hash,
+                audit.confirmation_evidence, audit.payload_version, audit.operation_id,
             ),
         )
         return audit
+
+    def _row_to_audit(self, row: sqlite3.Row) -> AuditRecord:
+        return AuditRecord(
+            id=row["id"],
+            application_id=row["application_id"],
+            job_id=row["job_id"],
+            event_type=row["event_type"],
+            actor=row["actor"],
+            candidate_profile_version=row["candidate_profile_version"],
+            document_versions=_loads(row["document_versions_json"], {}),
+            answers=_loads(row["answers_json"], {}),
+            policy_decision=_loads(row["policy_decision_json"], {}),
+            timestamp=row["timestamp"],
+            previous_hash=row["previous_hash"],
+            record_hash=row["record_hash"],
+            confirmation_evidence=row["confirmation_evidence"],
+            candidate_id=row["candidate_id"] if "candidate_id" in row.keys() else None,
+            payload_version=row["payload_version"] if "payload_version" in row.keys() else 0,
+            operation_id=row["operation_id"] if "operation_id" in row.keys() else None,
+        )
+
+    def find_by_operation(
+        self, operation_id: str, *, conn: sqlite3.Connection | None = None
+    ) -> AuditRecord | None:
+        if conn is None:
+            with self.db.connect() as own:
+                row = own.execute(
+                    "SELECT * FROM audit_logs WHERE operation_id = ?",
+                    (operation_id,),
+                ).fetchone()
+            return self._row_to_audit(row) if row else None
+        row = conn.execute(
+            "SELECT * FROM audit_logs WHERE operation_id = ?",
+            (operation_id,),
+        ).fetchone()
+        return self._row_to_audit(row) if row else None
 
     def verify_chain(self) -> bool:
         """Recompute the append-only hash chain and report whether it is intact."""
@@ -1370,6 +1794,9 @@ class AuditRepository:
                 previous_hash=row["previous_hash"],
                 record_hash=row["record_hash"],
                 confirmation_evidence=row["confirmation_evidence"],
+                candidate_id=row["candidate_id"] if "candidate_id" in row.keys() else None,
+                payload_version=row["payload_version"] if "payload_version" in row.keys() else 0,
+                operation_id=row["operation_id"] if "operation_id" in row.keys() else None,
             )
             expected = hashlib.sha256(
                 f"{previous_hash or ''}{_audit_payload(record)}".encode("utf-8")
@@ -1400,6 +1827,37 @@ class AuditRepository:
                 previous_hash=row["previous_hash"],
                 record_hash=row["record_hash"],
                 confirmation_evidence=row["confirmation_evidence"],
+                candidate_id=row["candidate_id"],
+                payload_version=row["payload_version"],
+                operation_id=row["operation_id"] if "operation_id" in row.keys() else None,
+            )
+            for row in rows
+        ]
+
+    def list_for_candidate(self, candidate_id: str) -> list[AuditRecord]:
+        with self.db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM audit_logs WHERE candidate_id = ? ORDER BY rowid",
+                (candidate_id,),
+            ).fetchall()
+        return [
+            AuditRecord(
+                id=row["id"],
+                application_id=row["application_id"],
+                job_id=row["job_id"],
+                event_type=row["event_type"],
+                actor=row["actor"],
+                candidate_profile_version=row["candidate_profile_version"],
+                document_versions=_loads(row["document_versions_json"], {}),
+                answers=_loads(row["answers_json"], {}),
+                policy_decision=_loads(row["policy_decision_json"], {}),
+                timestamp=row["timestamp"],
+                previous_hash=row["previous_hash"],
+                record_hash=row["record_hash"],
+                confirmation_evidence=row["confirmation_evidence"],
+                candidate_id=row["candidate_id"],
+                payload_version=row["payload_version"],
+                operation_id=row["operation_id"] if "operation_id" in row.keys() else None,
             )
             for row in rows
         ]

@@ -70,6 +70,33 @@ markets:
       notes: "Placeholder only. Employment Pass/S Pass eligibility, COMPASS, and employer sponsorship require current MOM guidance."
     human_review_required: true
 
+  HK:
+    name: Hong Kong
+    country_code: HK
+    currency: HKD
+    salary_period_convention: month
+    page_size: A4
+    timezone: Asia/Hong_Kong
+    languages: [en, zh-HK]
+    location_aliases: [hong kong, hong kong sar, hk, kowloon, new territories]
+    discovery_sources:
+      - openapply
+      - company_careers
+      - linkedin_assisted
+    application_ats: [greenhouse, lever, ashby]
+    discovery_only_ats: [workday, workable, smartrecruiters, recruitee, linkedin]
+    local_platforms:
+      - JobsDB
+      - LinkedIn
+      - Indeed
+    immigration_rules:
+      version: placeholder-2026-12-13
+      employer_sponsorship_supported: null
+      work_permit_eligibility: unknown
+      human_review_required: true
+      notes: "Placeholder only. Hong Kong employment visa and right-to-work rules require legal review; do not infer eligibility from residence or citizenship."
+    human_review_required: true
+
   US:
     name: United States
     country_code: US

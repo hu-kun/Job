@@ -25,6 +25,7 @@ from job_agent.models import (
     ImmigrationProfile,
     Job,
     Market,
+    SalaryExpectation,
     VerificationStatus,
     WorkPermitEligibility,
     new_id,
@@ -57,6 +58,60 @@ def test_environment():
         with patch.dict(os.environ, env, clear=False):
             os.environ.pop("DEEPSEEK_API_KEY", None)
             yield
+
+
+def seed_candidate(db, candidate, *, preserve_verification: bool = True):
+    """Test-only fixture seeder.
+
+    Production repository saves always downgrade VERIFIED claims. This helper
+    restores the synthetic fixture's verification statuses directly at the SQL
+    level for tests that intentionally exercise trusted pre-verified fixtures.
+    It is not a production verification path.
+    """
+    from job_agent.database import CandidateRepository
+
+    CandidateRepository(db).save(candidate)
+    if not preserve_verification:
+        return
+    table_items = (
+        ("education", candidate.education),
+        ("employment_history", candidate.employment),
+        ("achievements", candidate.achievements),
+        ("candidate_skills", candidate.skills),
+        ("research_experience", candidate.research),
+        ("immigration_profiles", candidate.immigration_profiles),
+        ("resumes", candidate.resumes),
+        ("cover_letter_templates", candidate.cover_letter_templates),
+    )
+    with db.transaction() as conn:
+        for table, items in table_items:
+            for item in items:
+                conn.execute(
+                    f"UPDATE {table} SET verification_status = ? WHERE id = ? AND candidate_id = ?",
+                    (item.verification_status.value, item.id, candidate.id),
+                )
+        for item in candidate.verified_answers:
+            conn.execute(
+                "UPDATE verified_application_answers SET verified = ?, review_required = ? WHERE id = ? AND candidate_id = ?",
+                (int(item.verified), int(item.review_required), item.id, candidate.id),
+            )
+        preferences = candidate.preferences
+        salary = [
+            {
+                "market": item.market.value,
+                "currency": item.currency,
+                "amount": item.amount,
+                "period": item.period,
+                "verified": item.verified,
+                "source": item.source,
+                "notes": item.notes,
+            }
+            for item in preferences.salary_expectations
+        ]
+        conn.execute(
+            "UPDATE career_preferences SET salary_expectations_json = ? WHERE candidate_id = ?",
+            (json.dumps(salary, ensure_ascii=False), candidate.id),
+        )
 
 
 def project_config():
@@ -93,7 +148,35 @@ def all_markets_verified_candidate():
                 verification_status=VerificationStatus.VERIFIED,
             )
         )
-    return replace(candidate, immigration_profiles=tuple(profiles))
+    profiles.append(
+        ImmigrationProfile(
+            id="imm_hk_qa",
+            market=Market.HK,
+            citizenship_country="China",
+            current_residence_country="China",
+            work_permit_eligibility=WorkPermitEligibility.ELIGIBLE,
+            requires_employer_sponsorship=False,
+            employer_sponsorship_available=True,
+            verification_status=VerificationStatus.VERIFIED,
+            evidence="qa-test-hk-profile",
+            notes="Test-only HK profile; no production authorization inference.",
+        )
+    )
+    salary = tuple(candidate.preferences.salary_expectations) + (
+        SalaryExpectation(
+            market=Market.HK,
+            currency="HKD",
+            amount=45000,
+            period="month",
+            verified=True,
+            source="qa-test-only",
+        ),
+    )
+    return replace(
+        candidate,
+        immigration_profiles=tuple(profiles),
+        preferences=replace(candidate.preferences, salary_expectations=salary),
+    )
 
 
 def known_rules(market: Market | None = None) -> ImmigrationRules:

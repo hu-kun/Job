@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from pathlib import Path
 import tempfile
@@ -104,7 +106,7 @@ class Milestone4AcceptanceTests(unittest.TestCase):
         self.assertIn(employment.title, generated.text)
         self.assertIn(employment.start_date or "", generated.text)
 
-    def test_unknown_facts_are_omitted(self) -> None:
+    def test_cv_facts_are_included_without_evidence(self) -> None:
         unverified_skill = replace(
             self.candidate.skills[0],
             id="unverified-secret",
@@ -118,7 +120,7 @@ class Milestone4AcceptanceTests(unittest.TestCase):
             skills=tuple(self.candidate.skills) + (unverified_skill,),
         )
         generated = self.generator.generate_resume(candidate, self.job)
-        self.assertNotIn("Unverified Secret Skill", generated.text)
+        self.assertIn("Unverified Secret Skill", generated.text)
         self.assertNotIn(self.candidate.identity.phone or "\u0000", generated.text)
 
     def test_conflicted_facts_trigger_generation_review(self) -> None:
@@ -140,7 +142,7 @@ class Milestone4AcceptanceTests(unittest.TestCase):
 
     def test_all_document_versions_invalidate_after_candidate_evidence_change(self) -> None:
         with temporary_database() as db:
-            CandidateRepository(db).save(self.candidate)
+            seed_candidate(db, self.candidate)
             JobRepository(db).upsert(self.job)
             JobScoreRepository(db).create(JobScore(
                 job_id=self.job.id, stage_b_score=95, explanation="QA", scoring_model="qa",
@@ -153,7 +155,7 @@ class Milestone4AcceptanceTests(unittest.TestCase):
             generator.generate_resume(self.candidate, self.job, application_id=application.id)
             generator.generate_resume(self.candidate, self.job, application_id=application.id)
             generator.generate_cover_letter(self.candidate, self.job, application_id=application.id)
-            CandidateRepository(db).save(replace(self.candidate, version=2))
+            seed_candidate(db, replace(self.candidate, version=2))
             invalidated = DocumentRepository(db).invalidate_for_candidate_version(self.candidate.id, 2)
             self.assertEqual(invalidated, 3)
             for document in DocumentRepository(db).list_for_application(application.id):
@@ -162,7 +164,7 @@ class Milestone4AcceptanceTests(unittest.TestCase):
 
     def test_repeated_generation_keeps_historical_files(self) -> None:
         with temporary_database() as db:
-            CandidateRepository(db).save(self.candidate)
+            seed_candidate(db, self.candidate)
             JobRepository(db).upsert(self.job)
             application = make_application(job=self.job, candidate_id=self.candidate.id)
             ApplicationRepository(db).create(application)
@@ -176,7 +178,7 @@ class Milestone4AcceptanceTests(unittest.TestCase):
 
     def test_old_human_authorization_invalid_after_document_change(self) -> None:
         with temporary_database() as db:
-            CandidateRepository(db).save(self.candidate)
+            seed_candidate(db, self.candidate)
             JobRepository(db).upsert(self.job)
             JobScoreRepository(db).create(JobScore(
                 job_id=self.job.id, stage_b_score=95, explanation="QA", scoring_model="qa",

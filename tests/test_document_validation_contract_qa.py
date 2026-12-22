@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from pathlib import Path
 import unittest
@@ -88,7 +90,7 @@ class DocumentValidationContractTests(unittest.TestCase):
         self.assertFalse(report.passed)
         self.assertEqual(report.claims_checked, 0)
 
-    def test_unverified_evidence_fails(self) -> None:
+    def test_unverified_cv_claim_is_allowed(self) -> None:
         employment = replace(self.employment, verification_status=VerificationStatus.UNVERIFIED)
         candidate = replace(
             self.candidate,
@@ -96,12 +98,11 @@ class DocumentValidationContractTests(unittest.TestCase):
         )
         claim = DocumentClaim("unverified", "employer", employment.employer, employment.id)
         report = DocumentValidationService().validate(self.text, [claim], candidate)
-        self.assertFalse(report.passed)
-        self.assertIn("does not map", report.findings[0].reason)
+        self.assertTrue(report.passed)
 
     def test_repository_rejects_false_passed_report(self) -> None:
         with temporary_database() as db:
-            CandidateRepository(db).save(self.candidate)
+            seed_candidate(db, self.candidate)
             document = make_document(
                 candidate_id=self.candidate.id,
                 application_id=None,
@@ -114,7 +115,7 @@ class DocumentValidationContractTests(unittest.TestCase):
 
     def test_repository_accepts_validated_report_and_updates_status(self) -> None:
         with temporary_database() as db:
-            CandidateRepository(db).save(self.candidate)
+            seed_candidate(db, self.candidate)
             report = DocumentValidationService().validate(self.text, self.claims(), self.candidate)
             document = make_document(
                 candidate_id=self.candidate.id,

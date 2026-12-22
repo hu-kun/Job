@@ -1,7 +1,7 @@
 """Database connection, migrations, protocols, and SQLite repositories."""
 
 from .connection import Database
-from .migrations import apply_migrations, discover_migrations
+from .migrations import MigrationError, apply_migrations, discover_migrations
 from .repositories import (
     ApplicationAnswerRepository,
     ApplicationRepository,
@@ -11,6 +11,7 @@ from .repositories import (
     EmailRepository,
     EmployerAccountRepository,
     JobRepository,
+    JobRequirementExtractionRepository,
     JobScoreRepository,
     SubmissionPermissionRepository,
     WorkflowEventRepository,
@@ -18,10 +19,12 @@ from .repositories import (
 
 __all__ = [
     "Database",
+    "MigrationError",
     "apply_migrations",
     "discover_migrations",
     "CandidateRepository",
     "JobRepository",
+    "JobRequirementExtractionRepository",
     "JobScoreRepository",
     "ApplicationRepository",
     "DocumentRepository",

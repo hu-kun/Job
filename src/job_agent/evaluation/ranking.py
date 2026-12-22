@@ -16,9 +16,19 @@ def rank_scores(
     min_score: float = 0.0,
     limit: int | None = None,
 ) -> tuple[JobScore, ...]:
-    """Sort by score descending, then job ID for deterministic ties."""
+    """Sort by score, career fit, technical fit, readiness, then job ID.
+
+    The secondary fields make score ties understandable while retaining a
+    stable final key for reproducibility.
+    """
     filtered = [score for score in scores if score.stage_b_score >= min_score]
-    filtered.sort(key=lambda score: (-score.stage_b_score, score.job_id))
+    filtered.sort(key=lambda score: (
+        -score.stage_b_score,
+        -float(score.subscores.get("career_fit", 0.0)),
+        -float(score.subscores.get("technical_fit", 0.0)),
+        -float(score.subscores.get("readiness", 0.0)),
+        score.job_id,
+    ))
     if limit is not None:
         if limit < 0:
             raise ValueError("limit must be non-negative")

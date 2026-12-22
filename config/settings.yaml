@@ -13,6 +13,8 @@ paths:
   candidate_dir: data/candidate
   document_dir: data/documents
   generated_dir: data/generated
+  private_dir: data/private
+  evidence_dir: data/private/evidence
   database_path: data/job_agent.sqlite3
   log_dir: data/logs
 
@@ -32,7 +34,11 @@ deepseek:
   enabled: false
   base_url: https://api.deepseek.com
   model: deepseek-chat
+  # Legacy environment variable name retained only for migration diagnostics.
+  # DeepSeekClient does not read it.
   api_key_env: DEEPSEEK_API_KEY
+  credential_service: job-agent-deepseek
+  credential_account: api_key
   timeout_seconds: 60
   max_retries: 2
   temperature: 0.0
@@ -68,6 +74,21 @@ limits:
   monthly_submissions: 300
   # Target discovery capacity, not a submission target.
   discovery_capacity_per_month: 3000
+
+assessment:
+  technical_weight: 0.40
+  career_weight: 0.35
+  readiness_weight: 0.25
+  strong_threshold: 85
+  good_threshold: 75
+  consider_threshold: 60
+  low_threshold: 45
+
+security:
+  # auto selects macOS Keychain or native Windows Credential Manager.
+  # WSL2 is not supported in Phase 6.0 and fails closed.
+  credential_backend: auto
+  allow_memory_backend: false
 
 features:
   # Selective autonomy is available in the architecture but disabled initially.

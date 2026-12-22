@@ -26,6 +26,15 @@ REQUIRED_TABLES = {
     "workflow_events",
     "submission_permissions",
     "audit_logs",
+    "candidate_profile_versions",
+    "candidate_evidence",
+    "candidate_evidence_links",
+    "candidate_validation_reports",
+    "evidence_deletions",
+    "preparation_tasks",
+    "job_assessments",
+    "application_packages",
+    "job_requirement_extractions",
 }
 
 
@@ -44,12 +53,18 @@ class MigrationTests(unittest.TestCase):
         self.assertIn("schema_migrations", tables)
 
     def test_migrations_are_idempotent(self) -> None:
-        self.assertEqual(self.db.initialize(), 4)
+        self.assertEqual(self.db.initialize(), 15)
         self.assertEqual(self.db.initialize(), 0)
         with self.db.connect() as conn:
             rows = conn.execute("SELECT version, name FROM schema_migrations ORDER BY version").fetchall()
-        self.assertEqual([row["version"] for row in rows], [1, 2, 3, 4])
-        self.assertEqual(rows[-1]["name"], "candidate_fact_integrity")
+        self.assertEqual([row["version"] for row in rows], list(range(1, 16)))
+        self.assertEqual(rows[-1]["name"], "stale_job_reconciliation")
+        with self.db.connect() as conn:
+            columns = {row["name"] for row in conn.execute("PRAGMA table_info(job_assessments)")}
+        self.assertIn("requirement_analysis_json", columns)
+        with self.db.connect() as conn:
+            job_columns = {row["name"] for row in conn.execute("PRAGMA table_info(jobs)")}
+        self.assertTrue({"source_board", "stale_at"}.issubset(job_columns))
 
     def test_foreign_keys_are_enforced(self) -> None:
         self.db.initialize()

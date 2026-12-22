@@ -18,6 +18,7 @@ class AshbyAdapter:
         self.http = http
         self.normalizer = JobNormalizer(markets)
         self.last_errors: list[str] = []
+        self.last_complete = True
 
     def fetch_board(self, slug: str, company: str | None = None) -> list[Job]:
         data = self.http.get_json(
@@ -28,6 +29,7 @@ class AshbyAdapter:
         company_name = optional_string(data.get("organizationName")) or company or title_case_slug(slug)
         jobs: list[Job] = []
         self.last_errors = []
+        self.last_complete = True
         for item in data["jobs"]:
             try:
                 if not isinstance(item, dict):
@@ -63,6 +65,7 @@ class AshbyAdapter:
                     }
                 raw = {
                     "id": f"ashby:{slug}:{job_id}",
+                    "source_board": slug,
                     "source_job_id": job_id,
                     "company": company_name,
                     "title": title,
@@ -87,4 +90,6 @@ class AshbyAdapter:
                 jobs.append(self.normalizer.normalize_job(raw, source="ashby", ats_platform="ashby"))
             except (DiscoveryAdapterError, ValueError) as exc:
                 self.last_errors.append(str(exc))
+        if self.last_errors:
+            self.last_complete = False
         return jobs

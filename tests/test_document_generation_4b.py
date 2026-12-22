@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 from pathlib import Path
 import tempfile
@@ -44,7 +46,7 @@ class DocumentGeneration4BTests(unittest.TestCase):
         self.db = self.db_context.__enter__()
         self.config = load_project_config(ROOT)
         self.candidate = load_candidate(ROOT / "data/candidate/synthetic_candidate.json")
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         self.job = replace(
             next(job for job in load_jobs(ROOT / "data/jobs/synthetic_jobs.json") if job.id == "job_cn_data_001"),
             ats_platform="greenhouse",
@@ -129,27 +131,9 @@ class DocumentGeneration4BTests(unittest.TestCase):
         self.assertEqual(Path(first.docx_path).read_bytes(), Path(second.docx_path).read_bytes())
 
     def test_insufficient_evidence_raises(self) -> None:
-        employment = tuple(
-            replace(item, verification_status=VerificationStatus.UNVERIFIED)
-            for item in self.candidate.employment
-        )
-        achievements = tuple(
-            replace(item, verification_status=VerificationStatus.UNVERIFIED, evidence=None)
-            for item in self.candidate.achievements
-        )
-        skills = tuple(
-            replace(item, verification_status=VerificationStatus.UNVERIFIED, evidence=None)
-            for item in self.candidate.skills
-        )
-        education = tuple(replace(item, verification_status=VerificationStatus.UNVERIFIED) for item in self.candidate.education)
-        research = tuple(replace(item, verification_status=VerificationStatus.UNVERIFIED) for item in self.candidate.research)
         candidate = replace(
             self.candidate,
-            employment=employment,
-            achievements=achievements,
-            skills=skills,
-            education=education,
-            research=research,
+            employment=(), achievements=(), skills=(), education=(), research=(),
         )
         with self.assertRaises(InsufficientEvidenceError):
             self.generator.generate_resume(candidate, self.job)
@@ -204,7 +188,7 @@ class DocumentGeneration4BTests(unittest.TestCase):
             application_id=self.application.id,
         )
         updated = replace(self.candidate, version=2)
-        CandidateRepository(self.db).save(updated)
+        seed_candidate(self.db, updated)
         invalidated = self.docs.invalidate_for_candidate_version(self.candidate.id, 2)
         self.assertEqual(invalidated, 1)
         stored = self.docs.list_for_application(self.application.id)

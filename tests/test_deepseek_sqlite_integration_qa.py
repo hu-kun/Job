@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests.support import seed_candidate
+
 from dataclasses import replace
 import json
 from pathlib import Path
@@ -35,7 +37,7 @@ class DeepSeekSQLiteIntegrationTests(unittest.TestCase):
         self.config = load_project_config(ROOT)
         self.deepseek_config = replace(self.config.settings.deepseek, enabled=True)
         self.candidate = all_markets_verified_candidate()
-        CandidateRepository(self.db).save(self.candidate)
+        seed_candidate(self.db, self.candidate)
         self.jobs = {job.id: job for job in load_jobs(ROOT / "data/jobs/synthetic_jobs.json")}
         for job in self.jobs.values():
             JobRepository(self.db).upsert(job)
@@ -45,7 +47,7 @@ class DeepSeekSQLiteIntegrationTests(unittest.TestCase):
 
     def test_scoring_persists_to_sqlite(self) -> None:
         transport = FakeDeepSeekTransport(CONTENT)
-        client = DeepSeekClient(self.deepseek_config, api_key="qa-key", transport=transport)
+        client = DeepSeekClient(self.deepseek_config, api_key="qa-key", transport=transport, allow_direct_api_key=True)
         service = JobEvaluationService(
             EligibilityEngine(),
             client,
@@ -68,7 +70,7 @@ class DeepSeekSQLiteIntegrationTests(unittest.TestCase):
 
     def test_hard_eligibility_failure_skips_deepseek(self) -> None:
         transport = FakeDeepSeekTransport(CONTENT)
-        client = DeepSeekClient(self.deepseek_config, api_key="qa-key", transport=transport)
+        client = DeepSeekClient(self.deepseek_config, api_key="qa-key", transport=transport, allow_direct_api_key=True)
         service = JobEvaluationService(
             EligibilityEngine(),
             client,

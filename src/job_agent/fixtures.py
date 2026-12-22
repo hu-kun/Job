@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from typing import Any
 
+from dataclasses import asdict
+
 from .models import (
     Achievement,
     AnswerCategory,
@@ -44,11 +46,14 @@ def _read_json(path: str | Path) -> Any:
 
 
 def _verification(value: str | None) -> VerificationStatus:
-    return VerificationStatus(value or "unverified")
+    return VerificationStatus.from_storage(value)
 
 
 def load_candidate(path: str | Path) -> CandidateProfile:
-    data = _read_json(path)
+    return candidate_from_dict(_read_json(path))
+
+
+def candidate_from_dict(data: dict[str, Any]) -> CandidateProfile:
     identity_data = data["identity"]
     identity = CandidateIdentity(
         full_name=identity_data["full_name"],
@@ -246,6 +251,11 @@ def load_candidate(path: str | Path) -> CandidateProfile:
         created_at=data.get("created_at") or "2026-12-13T00:00:00Z",
         updated_at=data.get("updated_at") or "2026-12-13T00:00:00Z",
     )
+
+
+def candidate_to_dict(candidate: CandidateProfile) -> dict[str, Any]:
+    """Serialize the canonical profile without filesystem paths or secrets."""
+    return asdict(candidate)
 
 
 def load_jobs(path: str | Path) -> list[Job]:

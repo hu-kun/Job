@@ -1,387 +1,121 @@
-# Job Agent — Milestone 2
+# Job Agent
 
-A local-first, Python-owned job application automation system for **China,
-Singapore, the United States, Canada, and the Netherlands**.
+A local-first tool for finding relevant vacancies, ranking them against a candidate profile, and preparing tailored resumes for **manual submission**.
 
-Milestones 1–5 implement:
+## What it does
 
-- project configuration and documentation
-- SQLite schema, migrations, and repositories
-- core candidate, job, evaluation, eligibility, and application models
-- country-specific immigration schema and deterministic assessment
-- Stage A hard-eligibility engine
-- deterministic submission-policy engine
-- job normalization, market inference, and salary parsing
-- job deduplication by URL, source identifier, and employer/title/location
-- DeepSeek API client with injectable transport
-- weighted AI job-fit scoring with explanations and persistence
-- OpenApply MCP stdio client with timeouts, reconnection and validation
-- incrementally implemented discovery adapters
-- definite/ambiguous job deduplication with source traceability
-- DiscoveryIngestionService with Python SQLite as the authoritative job store
-- synthetic candidate, job, and score fixtures
-- unit and integration tests
+- Imports jobs from public Greenhouse, Lever, Ashby and Workday boards.
+- Filters jobs by the candidate's target titles and markets, then ranks them using deterministic technical, career and readiness assessments.
+- Shows requirement matches, missing qualifications and work-authorization questions for review.
+- Creates job-specific resume PDFs and DOCX files from recorded candidate facts. It prioritizes relevant skills and achievements without inventing qualifications.
+- Exports a CSV shortlist with application links, locations, scores, review notes and resume paths.
+- Keeps jobs and assessments in local SQLite. It does not submit applications or send email. DeepSeek is disabled by default.
 
-It does **not** use Playwright for application forms, access Gmail, create
-employer accounts, or submit real applications. The DeepSeek client is
-implemented but disabled by default and requires an explicit API key.
+## Install
 
-## Safety boundaries
-
-- No real candidate data. All fixtures are synthetic.
-- No production OpenApply data.
-- No real Gmail account or OAuth flow.
-- No real employer accounts.
-- No real applications or submissions.
-- No CAPTCHA bypass.
-- Supervised mode is the default.
-- The AI score is never sufficient to authorize a submission.
-
-## Quick start
+You need Python 3.12 or newer and Git. The commands below use macOS/Linux shell syntax.
 
 ```bash
-cd /Users/kunhu/Projects/job-application-agent
-
-# Python 3.12 environment
-~/.pyenv/versions/3.12.11/bin/python3 -m venv .venv
-.venv/bin/python -m pip install -e .
-
-# Validate configuration
-PYTHONPATH=src .venv/bin/python -m job_agent check-config
-
-# Create data directories and apply migrations
-PYTHONPATH=src .venv/bin/python -m job_agent init-db
-
-# Load synthetic candidate, jobs, and scores into SQLite
-PYTHONPATH=src .venv/bin/python -m job_agent seed-synthetic
-
-# Run deterministic Stage A + submission-policy demo
-PYTHONPATH=src .venv/bin/python -m job_agent demo
-
-# Run normalization/deduplication demo
-PYTHONPATH=src .venv/bin/python -m job_agent dedupe-demo
-
-# Check DeepSeek configuration without network calls
-PYTHONPATH=src .venv/bin/python -m job_agent deepseek-check
-
-# Run tests
-PYTHONPATH=src .venv/bin/python -m unittest discover -s tests -v
+git clone https://github.com/hu-kun/Job.git job-application-agent
+cd job-application-agent
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+job-agent check-config
 ```
 
-`PYTHONPATH=src` is only needed if the package is not installed with
-`pip install -e .`.
+If you already have the project, start in its directory and skip the clone. Run commands from the project root. Use `job-agent --help` to see all commands.
 
-## Target markets and job families
+Initialize a **new** database once
 
-Markets: `CN`, `SG`, `US`, `CA`, `NL`.
-
-Initial job-family priorities:
-
-- Data Engineering
-- Technical Product Management
-- Technical Program Management
-
-The data model is generic; additional job families are configuration and
-fixture changes, not schema changes.
-
-## Architecture
-
-Python owns the workflow. Claude Code is a development tool, not a production
-dependency. DeepSeek is an inference service, not an orchestrator. OpenApply is
-an integration, not the owner of candidate facts, immigration rules, or
-submission policy.
-
-```
-config/ + data/
-      |
-      v
-+------------------- Python workflow -------------------+
-| candidate knowledge base -> eligibility -> policy      |
-| discovery -> normalization/dedup -> AI evaluation      |
-| documents -> accounts -> browser -> Gmail              |
-| SQLite repositories + audit logs                       |
-+--------------------------------------------------------+
-      |
-      v
-OpenApply MCP, DeepSeek, Playwright, Gmail (later milestones)
+```bash
+job-agent init-db
 ```
 
-Component interfaces are defined in:
+This command applies pending migrations. If you already have a database, back it up before running it and stop other writers first. Do not run `seed-synthetic` against a database containing real data.
 
-- `src/job_agent/discovery/interfaces.py`
-- `src/job_agent/evaluation/interfaces.py`
-- `src/job_agent/documents/interfaces.py`
-- `src/job_agent/accounts/interfaces.py`
-- `src/job_agent/integrations/deepseek/interfaces.py`
-- `src/job_agent/integrations/openapply/interfaces.py`
-- `src/job_agent/integrations/gmail/interfaces.py`
-- `src/job_agent/integrations/browser/interfaces.py`
-- `src/job_agent/database/protocols.py`
+## Set up a candidate
 
-Detailed design: [docs/architecture.md](docs/architecture.md).
-Decisions and trade-offs: [docs/decisions.md](docs/decisions.md).
-Security and privacy: [docs/security.md](docs/security.md).
+The default candidate ID is `cand_real_001`. If that profile is already imported, skip this section. For a new profile, use the synthetic JSON as a **schema example** and replace all fictional data with your own reviewed facts and preferences.
 
-## Implemented in Milestones 1–2
+```bash
+(umask 077; mkdir -p data/private/candidate
+ cp -n data/candidate/synthetic_candidate.json data/private/candidate/real_candidate_source.json)
+```
 
-### Candidate knowledge base
+Edit `data/private/candidate/real_candidate_source.json`. Set `id` to `cand_real_001` and `version` to `1`. Replace or remove every synthetic record, including contact details, evidence references and application answers. Set `career_preferences.target_titles` and `preferred_countries` to the roles and markets you want. Leave unknown salary and immigration information unknown.
 
-Separate records for identity, education, employment, achievements, skills,
-research, career preferences, salary expectations by market, immigration
-profiles, resumes, cover-letter templates, and verified application answers.
+Generate and validate the profile, then preview the import
 
-Every important career claim carries a verification status and source
-evidence. AI may select, summarize, and rephrase verified achievements, but
-cannot add facts.
+```bash
+python scripts/onboarding/create_real_candidate.py
+python scripts/onboarding/validate_candidate.py --profile data/private/candidate/real_candidate.json
+python scripts/onboarding/import_candidate.py \
+  --profile data/private/candidate/real_candidate.json \
+  --actor "Your Name" --reason "Initial candidate import" --dry-run
+```
 
-Milestone 4A adds deterministic candidate-fact validation:
-`candidate/validation.py` derives `CandidateFact` records with explicit
-`VERIFIED`, `USER_PROVIDED_UNVERIFIED`, `UNKNOWN`, and `CONFLICTED` states.
-It validates email format, date order, overlapping employment (with explicit
-`allows_concurrent` support), duplicate/conflicting facts, missing evidence,
-duplicate evidence IDs, and profile-version provenance. Unverified information
-is never promoted automatically; conflicts remain visible for human review.
+After reviewing the preview, import once
 
-Milestone 4B adds production document generation:
-`documents/generation.py` selects only VERIFIED facts with evidence, emits
-structured `DocumentClaim` objects, validates every claim through
-`DocumentValidationService`, renders local DOCX and PDF files, stores versioned
-documents, and rejects unsupported claims. Changing candidate evidence
-invalidates document validation; changing a document bumps the application
-version and invalidates prior human approval. The test-only
-`SyntheticDocumentGenerator` remains separate.
+```bash
+python scripts/onboarding/import_candidate.py \
+  --profile data/private/candidate/real_candidate.json \
+  --actor "Your Name" --reason "Initial candidate import"
+```
 
-Milestone 5 adds:
-- atomic SQLite transactions for human authorization permission + audit
-- atomic submission confirmation + audit
-- concurrent authorization/confirmation safety and rollback tests
-- a production-shaped `WorkflowOrchestrator` connecting discovery, ingestion,
-  candidate validation, eligibility, scoring/ranking, application creation,
-  document generation/validation and submission-policy evaluation
-- dry-run orchestration without application/document/permission writes
-- a documented development-only human approval boundary
+The import refuses to overwrite an existing candidate. See [onboarding instructions](scripts/onboarding/README.md) for evidence review and profile inspection. Keep real profiles, databases, backups and generated documents local.
 
-### Immigration
+## Daily use
 
-Five country-specific profiles. `None` means unknown. Boolean fields are
-nullable and never default to `false`. Placeholder market rules are in
-`config/markets.yaml`; the engine returns `review_required` rather than making
-a legal conclusion from a placeholder.
+Activate the environment in the project directory and prepare a shortlist
 
-### Eligibility
+```bash
+source .venv/bin/activate
+job-agent prepare-jobs --number-of-jobs 10
+```
 
-Stage A is deterministic and checks:
+This refreshes previously known public boards, filters and ranks matching open jobs, and prepares up to ten resumes. The default markets come from the profile, or SG/HK/US if none are set. The command prints the CSV path under `data/generated/job-batches/`. Open the CSV and review each PDF, the application link and the review notes before submitting manually.
 
-- job availability
-- country/location preference
-- employer exclusion
-- duplicate application
-- employment type
-- work arrangement
-- seniority
-- salary expectation by market/currency
-- immigration/work authorization/sponsorship
-- listed qualifications against verified facts
+If no boards are known yet, provide a source and board slugs. Replace the example slugs with boards you want to search
 
-Each check returns `pass`, `fail`, or `review`.
+```bash
+job-agent prepare-jobs --number-of-jobs 10 \
+  --source greenhouse --boards stripe,gitlab --markets SG,HK,US
+```
 
-### Job normalization and deduplication
+For a run without network discovery, use stored open jobs
 
-Milestone 2 adds a source-agnostic normalizer:
+```bash
+job-agent prepare-jobs --number-of-jobs 10 --stored-only
+```
 
-- field aliases for employer, title, description, location, URL, salary
-- market inference for CN/SG/US/CA/NL from location aliases
-- salary parsing for CNY/RMB, SGD, USD, CAD, EUR, GBP, HKD, AUD, CHF
-- monthly/annual period detection
-- canonical URL normalization (tracking parameters removed)
-- employment type, work arrangement, and seniority inference
+Use `--candidate-id` to choose another imported candidate and `--min-score` to change the minimum score. The default minimum is the configured consider threshold. The command may produce fewer rows if there are too few suitable jobs, a board fails, or a resume cannot be generated. It reports warnings and exits nonzero when the requested batch is incomplete.
 
-Deduplication merges records matching any of:
+### Inspect a job or prepare a full package
 
-- canonical application URL
-- source + source job identifier
-- normalized employer + title + location
+```bash
+job-agent jobs-list
+job-agent jobs-rank --candidate-id cand_real_001 --evaluate-missing --limit 20
+job-agent job-show --candidate-id cand_real_001 --job-id JOB_ID
+job-agent package-prepare --candidate-id cand_real_001 --job-id JOB_ID
+job-agent package-show --package-id PACKAGE_ID
+```
 
-The primary record keeps a stable ID and fills missing facts from duplicates.
-Direct ATS records and richer/open descriptions are preferred as primary.
+Replace `JOB_ID` and `PACKAGE_ID` with IDs from the preceding output. A full package includes a resume and cover letter. Preparing a package creates local application records for review and does not submit them.
 
-### DeepSeek evaluation
+## Outputs and limitations
 
-`integrations/deepseek/client.py` provides:
+- The CSV includes company, title, location, market, application and source URLs, scores, immigration status, missing requirements, review notes, and absolute PDF/DOCX paths.
+- Resumes are generated from the stored profile; the original CV file is unchanged. Review facts and wording before submitting. ATS acceptance is not guaranteed.
+- The local PDF renderer uses a basic ASCII text layout. Non-ASCII characters are replaced in PDFs and flagged in the CSV; the accompanying DOCX preserves Unicode.
+- Board discovery covers the specified or previously recorded boards. It does not search the entire web. Unknown work authorization and salary remain unknown and require review.
+- Discovery and assessment update the local database. Generated files and the CSV remain on disk. No application is submitted automatically.
 
-- injected transport (tests use a fake; no network in the suite)
-- API key only from the configured environment variable
-- `enabled: false` gate and a hard rejection of submission authorization
-- retry on 429/5xx
-- job-fit prompt with a fixed six-dimension rubric
-- deterministic weighted score computed in Python
-- response validation and JSON-fence handling
+## Run tests
 
-Weights:
+```bash
+python -m pip install -e '.[dev]'
+python -m unittest discover -s tests
+```
 
-- technical skills and experience: 30%
-- role responsibilities: 20%
-- seniority and career progression: 15%
-- compensation: 15%
-- location and working arrangement: 10%
-- industry and company fit: 10%
-
-Candidate context for the model is limited to verified, job-relevant facts.
-Contact details, current location, immigration records, EEO data, and
-unverified claims are excluded.
-
-`evaluation/service.py` runs Stage A first. A hard failure skips the AI call.
-A review result still gets an AI score for the human reviewer but is marked as
-not passing Stage A. Scores persist with model, prompt version, timestamp,
-subscores, explanation, and job-description snapshot.
-
-### Discovery and OpenApply integration
-
-`src/job_agent/integrations/openapply/mcp_client.py` implements an async MCP
-stdio client with initialization, tool discovery, per-call timeouts,
-connection-error handling, process termination and explicit reconnection. It
-validates tool names before invocation and captures stderr.
-
-`src/job_agent/integrations/openapply/adapter.py` uses only read-only
-OpenApply tools: `search_jobs`, `get_job` and `index_stats`. It never calls
-profile, pack, fill, submit or dashboard tools. OpenApply is treated as an
-external discovery source; Python owns normalization, candidate data,
-immigration rules and submission policy.
-
-Discovery adapters:
-
-- Greenhouse public board API
-- Lever public postings API with US/EU fallback
-- Ashby public job-board API
-- Workable public widget API
-- SmartRecruiters public postings API
-- Workday public CXS discovery (discovery-only; forms still unsupported)
-- Company career pages via public JSON-LD `JobPosting` data
-- Chinese recruitment platforms via user-provided/authorized exports only
-- LinkedIn-assisted discovery via user-provided records only
-
-No adapter scrapes LinkedIn, bypasses authentication/CAPTCHA or uses an
-unofficial Chinese-platform API.
-
-`discovery/ingestion.py` persists normalized jobs in Python SQLite. Definite
-duplicates are merged only for identical canonical application URLs or
-same-source job identifiers. Employer/title/location matches across different
-source records are returned as ambiguous review groups and remain separate
-source records. Original source metadata is preserved in `Job.raw`.
-
-### Submission policy
-
-An application is eligible only when all configured conditions pass. In
-supervised mode even an eligible application requires human approval.
-Selective automatic submission is available by configuration but disabled by
-default. The AI score is an input; it is never the authorizer.
-
-Conditions include score threshold, hard eligibility, candidate completeness
-and verification, document validation, duplicate protection, ATS permission,
-verified mandatory answers, monthly limit (300), daily/per-employer limits,
-cooldown, spacing, and explicit authorization.
-
-### P0 submission authorization and document validation
-
-`src/job_agent/applications/submission_service.py` builds every policy input
-from SQLite and the candidate knowledge base. Callers supply only an
-application ID; counters, duplicate flags and verification booleans are not
-accepted from callers.
-
-Human approval is persisted in `submission_permissions` and tied to a SHA-256
-fingerprint of the application version, candidate version, policy version,
-document versions/content hashes/validation reports and answer content.
-Changing materials invalidates the approval. AI/system sources are rejected;
-only allowlisted human sources can authorize.
-
-`src/job_agent/documents/validation.py` requires structured claims with
-evidence IDs and validates them against verified candidate facts. A document
-cannot be stored as `PASSED` without a validated report. The production
-document generator is still pending; the test-only generator uses this
-validator.
-
-`SUBMITTED` is protected: applications cannot be created or transitioned
-directly into it. Only a verified `SubmissionOutcome.SUBMITTED` with
-confirmation evidence can confirm a submission. Failed/CAPTCHA/login/OTP
-outcomes never produce a success record.
-
-### Audit
-
-`audit_logs` is append-only, enforced by SQLite triggers. Records form a hash
-chain and include application ID, job ID, candidate-profile version, document
-versions, answers, policy decision, timestamp, and confirmation evidence.
-`AuditRepository.verify_chain` recomputes the chain and detects tampering.
-
-## Database schema
-
-Migrations live in `src/job_agent/database/migrations/`.
-
-Required entities:
-
-`candidate_profile`, `achievements`, `education`, `employment_history`,
-`immigration_profiles`, `career_preferences`, `resumes`, `jobs`, `job_scores`,
-`employer_accounts`, `documents`, `applications`, `application_answers`,
-`emails`, `workflow_events`, `submission_permissions`, `audit_logs`.
-
-Additional supporting tables: `candidate_skills`, `research_experience`,
-`cover_letter_templates`, `verified_application_answers`, `schema_migrations`.
-
-Generated documents are stored under `data/documents/` and referred to by path
-and content hash; large blobs are not stored in SQLite.
-
-## Synthetic fixtures
-
-- `data/candidate/synthetic_candidate.json`
-- `data/candidate/resumes/synthetic_master.md`
-- `data/candidate/cover_letter_templates/synthetic_general.md`
-- `data/jobs/synthetic_jobs.json`
-- `data/jobs/synthetic_job_scores.json`
-
-Everything is fabricated. Emails end in `.test`, URLs use `.test` domains, and
-the candidate is fictional.
-
-## Testing and QA
-
-- Testing guide: [docs/testing.md](docs/testing.md)
-- QA audit report: [QA_AUDIT.md](QA_AUDIT.md)
-- Full suite: `./scripts/run_tests.sh`
-- Coverage: `./scripts/run_tests_with_coverage.sh`
-
-The test suite uses temporary SQLite databases, synthetic fixtures, and mocked
-external services. It does not use real API keys, Gmail, employer accounts, or
-browser submissions.
-
-## Current limitations
-
-- DeepSeek is implemented but disabled by default and has no live API test.
-- OpenApply MCP client and read-only discovery adapters are implemented; a
-  live opt-in smoke test exists but is not part of the default suite.
-- Company career pages are JSON-LD only; arbitrary career-page scraping is not
-  attempted.
-- Chinese-platform and LinkedIn-assisted adapters ingest user-provided records
-  only; no unauthorized scraping.
-- Document generation is deterministic and local; PDF uses a basic Helvetica
-  text layout (ASCII-safe). DOCX preserves Unicode. Rich PDF layout and CJK PDF
-  fonts are later enhancements.
-- No LLM-generated claim text is used in production generation; DeepSeek
-  remains available for future non-claim wording with claim-level validation.
-- Human approval is development-only: the source/actor fields are
-  caller-supplied and not an authentication boundary. See
-  `docs/human-approval-boundary.md`.
-- No Gmail OAuth.
-- No employer account registration.
-- No Playwright automation.
-- No dashboard.
-- The workflow orchestrator is implemented and tested locally; there is no
-  persistent scheduler or browser submission executor.
-- Immigration rules are placeholders and intentionally force review for
-  sponsorship/permit cases.
-- Daily, per-employer, cooldown, and spacing limits are conservative
-  placeholders pending user confirmation.
-- The earlier `openapply_orchestrator/` Phase 0 prototype is retained for
-  reference but is not part of the production architecture.
-
-## Next milestone
-
-Milestone 6: Gmail OAuth/read-only integration, employer account management,
-and browser automation. No Milestone 6 work has started.
+Tests use synthetic data and temporary databases. Optional live integration tests require explicit configuration. See [testing](docs/testing.md) and [architecture](docs/architecture.md) for details.

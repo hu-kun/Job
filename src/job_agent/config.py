@@ -23,9 +23,11 @@ class ConfigError(ValueError):
 @dataclass(frozen=True)
 class PathsConfig:
     data_dir: Path
+    private_dir: Path
     candidate_dir: Path
     document_dir: Path
     generated_dir: Path
+    evidence_dir: Path
     database_path: Path
     log_dir: Path
 
@@ -47,6 +49,23 @@ class OpenApplyConfig:
 
 
 @dataclass(frozen=True)
+class AssessmentConfig:
+    technical_weight: float = 0.40
+    career_weight: float = 0.35
+    readiness_weight: float = 0.25
+    strong_threshold: float = 85.0
+    good_threshold: float = 75.0
+    consider_threshold: float = 60.0
+    low_threshold: float = 45.0
+
+
+@dataclass(frozen=True)
+class SecurityConfig:
+    credential_backend: str
+    allow_memory_backend: bool = False
+
+
+@dataclass(frozen=True)
 class DeepSeekConfig:
     enabled: bool
     base_url: str
@@ -57,6 +76,8 @@ class DeepSeekConfig:
     temperature: float
     max_job_description_chars: int
     allow_submission_authorization: bool
+    credential_service: str = "job-agent-deepseek"
+    credential_account: str = "api_key"
 
 
 @dataclass(frozen=True)
@@ -117,6 +138,8 @@ class Settings:
     dashboard: DashboardConfig
     limits: LimitsConfig
     features: FeaturesConfig
+    security: SecurityConfig = SecurityConfig("auto", False)
+    assessment: AssessmentConfig = AssessmentConfig()
 
 
 @dataclass(frozen=True)
@@ -243,12 +266,27 @@ def load_settings(project_root: Path, config_dir: Path | None = None) -> Setting
     dashboard_raw = _require(raw, "dashboard", "settings.yaml")
     limits_raw = _require(raw, "limits", "settings.yaml")
     features_raw = _require(raw, "features", "settings.yaml")
+    security_raw = raw.get("security", {})
+    assessment_raw = raw.get("assessment", {})
 
+    private_dir = _path(project_root, paths_raw.get("private_dir", "data/private"))
+    evidence_dir = _path(
+        project_root, paths_raw.get("evidence_dir", "data/private/evidence")
+    )
+    if not private_dir.is_relative_to(project_root):
+        raise ConfigError("paths.private_dir must stay inside the project root")
+    if evidence_dir != private_dir / "evidence":
+        raise ConfigError(
+            "paths.evidence_dir must be exactly <private_dir>/evidence; "
+            "use data/private/evidence as the canonical private evidence root"
+        )
     paths = PathsConfig(
         data_dir=_path(project_root, _require(paths_raw, "data_dir", "paths")),
+        private_dir=private_dir,
         candidate_dir=_path(project_root, _require(paths_raw, "candidate_dir", "paths")),
         document_dir=_path(project_root, _require(paths_raw, "document_dir", "paths")),
         generated_dir=_path(project_root, _require(paths_raw, "generated_dir", "paths")),
+        evidence_dir=evidence_dir,
         database_path=_path(project_root, _require(paths_raw, "database_path", "paths")),
         log_dir=_path(project_root, _require(paths_raw, "log_dir", "paths")),
     )
@@ -298,6 +336,8 @@ def load_settings(project_root: Path, config_dir: Path | None = None) -> Setting
             allow_submission_authorization=bool(
                 _require(deepseek_raw, "allow_submission_authorization", "deepseek")
             ),
+            credential_service=str(deepseek_raw.get("credential_service", "job-agent-deepseek")),
+            credential_account=str(deepseek_raw.get("credential_account", "api_key")),
         ),
         gmail=GmailConfig(
             enabled=bool(_require(gmail_raw, "enabled", "gmail")),
@@ -332,6 +372,19 @@ def load_settings(project_root: Path, config_dir: Path | None = None) -> Setting
             supervised_mode=bool(_require(features_raw, "supervised_mode", "features")),
             minimum_submissions=int(_require(features_raw, "minimum_submissions", "features")),
         ),
+        security=SecurityConfig(
+            credential_backend=str(security_raw.get("credential_backend", "auto")),
+            allow_memory_backend=bool(security_raw.get("allow_memory_backend", False)),
+        ),
+        assessment=AssessmentConfig(
+            technical_weight=float(assessment_raw.get("technical_weight", 0.40)),
+            career_weight=float(assessment_raw.get("career_weight", 0.35)),
+            readiness_weight=float(assessment_raw.get("readiness_weight", 0.25)),
+            strong_threshold=float(assessment_raw.get("strong_threshold", 85.0)),
+            good_threshold=float(assessment_raw.get("good_threshold", 75.0)),
+            consider_threshold=float(assessment_raw.get("consider_threshold", 60.0)),
+            low_threshold=float(assessment_raw.get("low_threshold", 45.0)),
+        ),
     )
 
     if settings.deepseek.allow_submission_authorization:
@@ -352,6 +405,32 @@ def load_settings(project_root: Path, config_dir: Path | None = None) -> Setting
         raise ConfigError("dashboard.public must be false")
     if settings.features.minimum_submissions != 0:
         raise ConfigError("minimum_submissions must be 0; there is no artificial submission target")
+    if settings.security.credential_backend not in {
+        "auto", "macos_keychain", "windows_credential_manager", "memory"
+    }:
+        raise ConfigError("security.credential_backend is not supported")
+    if min(
+        settings.assessment.technical_weight,
+        settings.assessment.career_weight,
+        settings.assessment.readiness_weight,
+    ) < 0 or not (
+        settings.assessment.technical_weight
+        + settings.assessment.career_weight
+        + settings.assessment.readiness_weight
+    ) > 0:
+        raise ConfigError("assessment weights must be non-negative and have a positive sum")
+    if not (
+        settings.assessment.low_threshold
+        <= settings.assessment.consider_threshold
+        <= settings.assessment.good_threshold
+        <= settings.assessment.strong_threshold
+        <= 100
+    ):
+        raise ConfigError("assessment thresholds must be ordered between 0 and 100")
+    if settings.security.credential_backend == "memory" and not settings.security.allow_memory_backend:
+        raise ConfigError("memory credential backend requires security.allow_memory_backend: true in tests")
+    if settings.security.allow_memory_backend and settings.environment != "test":
+        raise ConfigError("security.allow_memory_backend is test-only")
     return settings
 
 
@@ -518,6 +597,7 @@ def config_summary(config: ProjectConfig) -> dict[str, Any]:
         "auto_submit_enabled": config.submission_policy.auto_submit_enabled,
         "permitted_ats": list(config.submission_policy.permitted_ats),
         "denied_ats": list(config.submission_policy.denied_ats),
+        "credential_backend": config.settings.security.credential_backend,
         "deepseek_enabled": config.settings.deepseek.enabled,
         "gmail_enabled": config.settings.gmail.enabled,
         "openapply_enabled": config.settings.openapply.enabled,

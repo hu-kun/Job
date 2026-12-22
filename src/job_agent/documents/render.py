@@ -11,10 +11,20 @@ import textwrap
 import zipfile
 from xml.sax.saxutils import escape
 
+from ..security.permissions import ensure_private_file
+
+
+def _secure_output(path: Path) -> Path:
+    parent = path.parent
+    if not parent.exists():
+        parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = parent / path.name
+    ensure_private_file(path, create=True)
+    return path
+
 
 def render_docx(text: str, path: str | Path) -> Path:
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = _secure_output(Path(path))
     paragraphs = []
     for line in text.split("\n"):
         if line.strip():
@@ -79,8 +89,7 @@ def render_pdf(text: str, path: str | Path) -> int:
     The PDF uses Helvetica and replaces non-ASCII characters with '?'. DOCX is
     the Unicode-preserving format; PDF localization is a later enhancement.
     """
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    path = _secure_output(Path(path))
     lines = _wrap(text)
     lines_per_page = 56
     pages = [lines[i:i + lines_per_page] for i in range(0, len(lines), lines_per_page)] or [[]]

@@ -1,6 +1,20 @@
 """Candidate knowledge base."""
 
 from .knowledge_base import CandidateKnowledgeBase
+from .provenance import (
+    CandidateProvenanceError,
+    CandidateProvenanceRepository,
+    CandidateProvenanceService,
+    EvidenceDeletionRecord,
+    EvidenceIntegrityError,
+    EvidenceLinkRecord,
+    EvidenceRecord,
+    EvidenceService,
+    EvidenceValidationError,
+    ProfileVersionConflict,
+    ProfileVersionRecord,
+    ValidationReportRecord,
+)
 from .validation import (
     CandidateFact,
     CandidateKnowledgeBaseValidator,
@@ -13,6 +27,18 @@ from .validation import (
 
 __all__ = [
     "CandidateKnowledgeBase",
+    "CandidateProvenanceError",
+    "CandidateProvenanceRepository",
+    "CandidateProvenanceService",
+    "EvidenceDeletionRecord",
+    "EvidenceIntegrityError",
+    "EvidenceLinkRecord",
+    "EvidenceRecord",
+    "EvidenceService",
+    "EvidenceValidationError",
+    "ProfileVersionConflict",
+    "ProfileVersionRecord",
+    "ValidationReportRecord",
     "CandidateFact",
     "CandidateKnowledgeBaseValidator",
     "CandidateValidationIssue",
